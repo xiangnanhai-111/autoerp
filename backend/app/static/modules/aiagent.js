@@ -18,9 +18,13 @@ async function agent_home() {
   return `<div class="panel" style="border-left:4px solid #02C39A">
       <h3>${esc(d.headline)}</h3>
       <p class="muted">决策引擎：${d.llm_available ? "claude-opus-5（已配置密钥）" : "规则引擎（配置 ANTHROPIC_API_KEY 后自动切换 claude-opus-5）"}
-        · 自主采购阈值 ¥${d.params.auto_po_limit_amount}（设置页 AGENT 规则可调） · 记忆 ${d.memory_n} 条</p>
-      <div class="row">
-        <button class="btn mint" onclick="agent_run()">立即巡检一次（断货比价采购）</button>
+        · 自动化率 <b>${d.auto_rate}%</b>（无人干预完成的订单占比）
+        · 自主采购阈值 ¥${d.params.auto_po_limit_amount} · 记忆 ${d.memory_n} 条</p>
+      <div class="row" style="flex-wrap:wrap;gap:6px">
+        <button class="btn mint" onclick="agent_run('all')">全场景巡检</button>
+        ${(d.scenarios || []).map((s) => `<button class="btn" onclick="agent_run('${s}')">${{
+          restock: "断货比价采购", exceptions: "异常单处理", pricing: "改价决策",
+          rebalance: "库存调拨", aftersale: "售后判定" }[s] || s}</button>`).join("")}
         <span id="agent-run-msg" class="muted"></span></div></div>
     <div class="panel"><h3>权限分级（红级永不自主）</h3>
       <table><tr><th>级别</th><th>动作</th><th>处理</th></tr>
@@ -29,10 +33,10 @@ async function agent_home() {
       <tr><td><span class="badge b-HIGH">红</span></td><td>超阈值采购 / 全部货源有负面记录</td><td>生成待确认，人不点头不执行</td></tr></table></div>`;
 }
 
-window.agent_run = async () => {
+window.agent_run = async (scenario) => {
   const el = document.querySelector("#agent-run-msg");
   el.textContent = "运行中…";
-  const d = await api("/aiagent/run", { method: "POST", body: { mode: "auto" } });
+  const d = await api("/aiagent/run", { method: "POST", body: { mode: "auto", scenario: scenario || "all" } });
   el.textContent = d.ok ? `[${d.engine}] ${d.summary}` : d.msg;
 };
 

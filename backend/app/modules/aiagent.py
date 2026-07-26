@@ -214,6 +214,224 @@ def run_restock(trigger="manual"):
             "confirms": confirms, "steps": steps}
 
 
+# ================================================================ 场景 2：异常单处理
+def _buyer_history(buyer, exclude_order=None):
+    """买家历史：成功单数 + 最近一个有效地址（≥8 字符）。"""
+    rows = q("""SELECT * FROM orders WHERE buyer=? AND status IN ('SHIPPED','DELIVERED')
+                ORDER BY id DESC LIMIT 20""", (buyer,))
+    rows = [r for r in rows if r["id"] != exclude_order]
+    good_addr = next((r["address"] for r in rows if len(r["address"] or "") >= 8), None)
+    return len(rows), good_addr
+
+
+def run_exceptions(trigger="manual"):
+    """异常单处理：能查证的自己修完放行（黄），拿不准的给出建议转人工（红）。"""
+    from ..services import orders as ordersvc, rules as rsvc
+    steps, actions, confirms = [], 0, 0
+    run_id = x("INSERT INTO agent_runs(ts,scenario,engine,trigger_src,status) "
+               "VALUES(?, 'exceptions', 'rules', ?, 'RUNNING')", (now(), trigger))
+    for o in q("SELECT * FROM orders WHERE status='EXCEPTION' ORDER BY id LIMIT 20"):
+        reason = o["exception_reason"] or ""
+        step = {"order": o["platform_no"], "reason": reason}
+        bad_mem = _memory_flags(o["buyer"]) + [m["content"][:80] for m in t_check_memory(o["buyer"])
+                                               if "退货" in (m["content"] or "")]
+        n_hist, good_addr = _buyer_history(o["buyer"], o["id"])
+        if "黑名单" in reason or bad_mem:
+            confirms += 1
+            t_escalate(run_id, "resolve_order", f"异常单确认：{o['platform_no']}",
+                       f"{reason}；记忆/黑名单命中：{'；'.join(bad_mem[:2]) or '审单规则'}——建议人工判断",
+                       {"order_id": o["id"], "action": "cancel"}, "red")
+            step.update(action="need_confirm", note="黑名单/负面记忆，永不自主放行")
+        elif ("地址" in reason) and good_addr:
+            x("UPDATE orders SET address=? WHERE id=? AND status='EXCEPTION'", (good_addr, o["id"]))
+            ordersvc.resolve_exception(o["id"], "approve", "AI：按买家历史订单地址修复")
+            t_write_memory("decision", o["buyer"],
+                           f"买家「{o['buyer']}」地址异常，用历史地址修复放行（{o['platform_no']}）", run_id)
+            actions += 1
+            step.update(action="fixed_address", note=f"从买家 {n_hist} 笔历史单找到有效地址，改单放行")
+        elif "库存不足" in reason:
+            items = q("SELECT * FROM order_items WHERE order_id=?", (o["id"],))
+            wid, _ = rsvc.route_warehouse(o, items)
+            if wid:
+                ordersvc.resolve_exception(o["id"], "approve", "AI：库存已回补，重新放行")
+                actions += 1
+                step.update(action="restock_release", note="库存已回补，放行重审")
+            else:
+                step.update(action="skip", note="库存仍不足，等回补")
+        elif ("金额" in reason or "数量" in reason) and n_hist >= 2:
+            ordersvc.resolve_exception(o["id"], "approve", f"AI：老买家（{n_hist} 笔成功单），放行")
+            t_write_memory("decision", o["buyer"],
+                           f"大额/大量单放行：买家「{o['buyer']}」有 {n_hist} 笔成功历史（{o['platform_no']}）",
+                           run_id)
+            actions += 1
+            step.update(action="trusted_release", note=f"老买家 {n_hist} 笔成功单，放行")
+        else:
+            confirms += 1
+            t_escalate(run_id, "resolve_order", f"异常单确认：{o['platform_no']}",
+                       f"{reason}；无足够历史佐证，建议人工处理",
+                       {"order_id": o["id"], "action": "approve"}, "red")
+            step.update(action="need_confirm")
+        steps.append(step)
+    summary = f"异常池处理：自主解决 {actions} 单，{confirms} 单转人工" if steps else "例外池是空的"
+    x("UPDATE agent_runs SET status=?, summary=?, steps_json=?, actions_n=?, confirms_n=? WHERE id=?",
+      ("NEED_CONFIRM" if confirms else "DONE", summary,
+       json.dumps(steps, ensure_ascii=False), actions, confirms, run_id))
+    return {"run_id": run_id, "summary": summary, "actions": actions, "confirms": confirms,
+            "steps": steps}
+
+
+# ================================================================ 场景 3：改价决策
+def run_pricing(trigger="manual"):
+    """改价：毛利与变动幅度双约束内自动应用（黄），越界转人工（红）。"""
+    from ..services import ai as aisvc
+    pp = rulesvc.pricing_params()
+    steps, actions, confirms = [], 0, 0
+    run_id = x("INSERT INTO agent_runs(ts,scenario,engine,trigger_src,status) "
+               "VALUES(?, 'pricing', 'rules', ?, 'RUNNING')", (now(), trigger))
+    rows = q("""SELECT ps.*, p.sku, p.cost, p.price FROM price_suggestions ps
+                JOIN products p ON p.id=ps.product_id WHERE ps.status='PENDING'
+                ORDER BY ps.id LIMIT 20""")
+    for s in rows:
+        margin = (s["suggested"] - s["cost"]) / s["suggested"] * 100 if s["suggested"] else -1
+        change = abs(s["suggested"] - s["current_price"]) / s["current_price"] * 100 \
+            if s["current_price"] else 100
+        step = {"sku": s["sku"], "current": s["current_price"], "suggested": s["suggested"],
+                "margin_pct": round(margin, 1), "change_pct": round(change, 1)}
+        if margin >= pp["min_margin_pct"] and change <= pp["max_change_pct"]:
+            aisvc.apply_price(s["id"])
+            t_write_memory("decision", s["sku"],
+                           f"{s['sku']} 改价 {s['current_price']}→{s['suggested']}"
+                           f"（毛利 {round(margin, 1)}% / 变动 {round(change, 1)}%，规则内自动应用）", run_id)
+            actions += 1
+            step["action"] = "applied"
+        else:
+            confirms += 1
+            why = (f"毛利 {round(margin, 1)}% 低于下限 {pp['min_margin_pct']}%" if margin < pp["min_margin_pct"]
+                   else f"变动 {round(change, 1)}% 超过上限 {pp['max_change_pct']}%")
+            t_escalate(run_id, "apply_price", f"改价确认：{s['sku']} {s['current_price']}→{s['suggested']}",
+                       f"{why}；理由：{s['reason']}", {"suggestion_id": s["id"]}, "red")
+            step.update(action="need_confirm", note=why)
+        steps.append(step)
+    summary = f"改价：自动应用 {actions} 条，{confirms} 条转人工" if steps else "无待处理改价建议"
+    x("UPDATE agent_runs SET status=?, summary=?, steps_json=?, actions_n=?, confirms_n=? WHERE id=?",
+      ("NEED_CONFIRM" if confirms else "DONE", summary,
+       json.dumps(steps, ensure_ascii=False), actions, confirms, run_id))
+    return {"run_id": run_id, "summary": summary, "actions": actions, "confirms": confirms,
+            "steps": steps}
+
+
+# ================================================================ 场景 4：库存调拨
+def run_rebalance(trigger="manual"):
+    """两仓失衡（多仓 ≥ 2×少仓+20）自动建调拨单（黄，量内），大调拨转人工（红）。"""
+    from .wms import _transfer_new
+    ap = agent_params()
+    max_qty = ap.get("max_transfer_qty", 200)
+    steps, actions, confirms = [], 0, 0
+    run_id = x("INSERT INTO agent_runs(ts,scenario,engine,trigger_src,status) "
+               "VALUES(?, 'rebalance', 'rules', ?, 'RUNNING')", (now(), trigger))
+    for p in q("SELECT id, sku, name FROM products ORDER BY sku"):
+        rows = q("""SELECT s.warehouse_id, s.qty - s.locked avail FROM stocks s
+                    WHERE s.product_id=? ORDER BY avail DESC""", (p["id"],))
+        if len(rows) < 2:
+            continue
+        hi, lo = rows[0], rows[-1]
+        if hi["avail"] < 2 * max(lo["avail"], 0) + 20:
+            continue
+        qty = (hi["avail"] - max(lo["avail"], 0)) // 3
+        if qty <= 0:
+            continue
+        step = {"sku": p["sku"], "from_wh": hi["warehouse_id"], "to_wh": lo["warehouse_id"],
+                "qty": qty}
+        if qty <= max_qty:
+            err, tid = _transfer_new(p, hi["warehouse_id"], lo["warehouse_id"], qty)
+            if err:
+                step.update(action="skip", note=err)
+            else:
+                t_write_memory("decision", p["sku"],
+                               f"{p['sku']} 两仓失衡（{hi['avail']} vs {lo['avail']}），"
+                               f"自动调拨 {qty} 件（TR-{tid}）", run_id)
+                actions += 1
+                step.update(action="transfer_created", transfer=f"TR-{tid}")
+        else:
+            confirms += 1
+            t_escalate(run_id, "create_transfer", f"调拨确认：{p['sku']} × {qty}",
+                       f"建议量 {qty} 超过自主上限 {max_qty}",
+                       {"product_id": p["id"], "from_wh": hi["warehouse_id"],
+                        "to_wh": lo["warehouse_id"], "qty": qty}, "red")
+            step["action"] = "need_confirm"
+        steps.append(step)
+    summary = f"调拨：自动建单 {actions}，{confirms} 转人工" if steps else "各仓库存均衡，无需调拨"
+    x("UPDATE agent_runs SET status=?, summary=?, steps_json=?, actions_n=?, confirms_n=? WHERE id=?",
+      ("NEED_CONFIRM" if confirms else "DONE", summary,
+       json.dumps(steps, ensure_ascii=False), actions, confirms, run_id))
+    return {"run_id": run_id, "summary": summary, "actions": actions, "confirms": confirms,
+            "steps": steps}
+
+
+# ================================================================ 场景 5：售后判定
+def run_aftersale(trigger="manual"):
+    """售后：小额同意（黄）；高频退货买家/大额转人工并给建议（红）。退款执行是
+    不可逆动作，本场景只推进审核状态，实际打款仍走售后模块既有流程。"""
+    from .aftersale import _approve, _ticket
+    ap = agent_params()
+    limit_amt = ap.get("aftersale_auto_amount", 80)
+    steps, actions, confirms = [], 0, 0
+    run_id = x("INSERT INTO agent_runs(ts,scenario,engine,trigger_src,status) "
+               "VALUES(?, 'aftersale', 'rules', ?, 'RUNNING')", (now(), trigger))
+    for t in q("SELECT * FROM aftersale_tickets WHERE status='PENDING' ORDER BY id LIMIT 20"):
+        step = {"rma": t["rma_no"], "buyer": t["buyer"], "amount": t["amount"]}
+        n_prev = q("SELECT COUNT(*) n FROM aftersale_tickets WHERE buyer=? AND id!=?",
+                   (t["buyer"], t["id"]), one=True)["n"]
+        bad_mem = [m["content"][:80] for m in t_check_memory(t["buyer"] or "")
+                   if "退货" in (m["content"] or "")]
+        if n_prev >= 3 or bad_mem:
+            confirms += 1
+            t_escalate(run_id, "aftersale_decide", f"售后确认：{t['rma_no']}（¥{t['amount']:g}）",
+                       f"买家「{t['buyer']}」历史售后 {n_prev} 次"
+                       + (f"；记忆：{bad_mem[0]}" if bad_mem else "") + "——建议人工核实",
+                       {"ticket_id": t["id"], "decision": "approve"}, "red")
+            step.update(action="need_confirm", note=f"高频售后买家（{n_prev} 次）")
+        elif (t["amount"] or 0) <= limit_amt:
+            ok, err = _approve(_ticket(t["id"]), "AI员工",
+                               note=f"金额 ¥{t['amount']:g} ≤ 自主阈值 ¥{limit_amt}，同意")
+            if ok:
+                t_write_memory("decision", t["buyer"] or t["rma_no"],
+                               f"售后 {t['rma_no']}（¥{t['amount']:g}）小额自动同意", run_id)
+                actions += 1
+                step["action"] = "approved"
+            else:
+                step.update(action="skip", note=err)
+        else:
+            confirms += 1
+            t_escalate(run_id, "aftersale_decide", f"售后确认：{t['rma_no']}（¥{t['amount']:g}）",
+                       f"金额超自主阈值 ¥{limit_amt}", {"ticket_id": t["id"], "decision": "approve"},
+                       "red")
+            step.update(action="need_confirm", note="金额超阈值")
+        steps.append(step)
+    summary = f"售后：自主同意 {actions} 单，{confirms} 单转人工" if steps else "无待审售后工单"
+    x("UPDATE agent_runs SET status=?, summary=?, steps_json=?, actions_n=?, confirms_n=? WHERE id=?",
+      ("NEED_CONFIRM" if confirms else "DONE", summary,
+       json.dumps(steps, ensure_ascii=False), actions, confirms, run_id))
+    return {"run_id": run_id, "summary": summary, "actions": actions, "confirms": confirms,
+            "steps": steps}
+
+
+SCENARIOS = {"restock": run_restock, "exceptions": run_exceptions, "pricing": run_pricing,
+             "rebalance": run_rebalance, "aftersale": run_aftersale}
+
+
+def run_all(trigger="manual"):
+    out, actions, confirms = [], 0, 0
+    for name, fn in SCENARIOS.items():
+        r = fn(trigger)
+        actions += r["actions"]
+        confirms += r["confirms"]
+        out.append({"scenario": name, "summary": r["summary"]})
+    return {"summary": f"全场景巡检：自主完成 {actions} 件事，{confirms} 件需要确认",
+            "actions": actions, "confirms": confirms, "scenarios": out, "steps": out,
+            "run_id": None}
+
+
 # ================================================================ LLM 引擎（可选，claude-opus-5）
 def llm_available():
     if not os.environ.get("ANTHROPIC_API_KEY"):
@@ -307,13 +525,22 @@ def run_restock_llm(trigger="manual"):
 # ================================================================ API
 @bp.post("/run")
 def api_run():
-    mode = (request.get_json(silent=True) or {}).get("mode") or "auto"
+    d = request.get_json(silent=True) or {}
+    mode = d.get("mode") or "auto"
+    scenario = d.get("scenario") or "all"
+    if scenario != "all" and scenario not in SCENARIOS:
+        return jsonify(ok=False, msg=f"scenario 只能是 all/{'/'.join(SCENARIOS)}"), 400
     if mode == "llm" and not llm_available():
         return jsonify(ok=False, msg="LLM 引擎不可用：需安装 anthropic SDK 并配置 "
                        "ANTHROPIC_API_KEY（rules 引擎随时可用）"), 400
     if mode == "auto":
         mode = "llm" if llm_available() else "rules"
-    r = run_restock_llm() if mode == "llm" else run_restock()
+    if mode == "llm" and scenario == "restock":
+        r = run_restock_llm()
+    elif scenario == "all":
+        r = run_all()
+    else:
+        r = SCENARIOS[scenario]()
     return jsonify(ok=True, engine=mode, **r)
 
 
@@ -323,9 +550,14 @@ def overview():
     runs = q("SELECT COALESCE(SUM(actions_n),0) a, COALESCE(SUM(confirms_n),0) c, COUNT(*) n "
              "FROM agent_runs WHERE ts>=?", (day0,), one=True)
     pending = q("SELECT COUNT(*) n FROM agent_tasks WHERE status='PENDING'", one=True)["n"]
+    # 自动化率：全程无人干预（auto=1）完成的订单占比（§9 阶段6 完成判据口径）
+    d = q("""SELECT COUNT(*) n, SUM(CASE WHEN auto=1 THEN 1 ELSE 0 END) a FROM orders
+             WHERE status IN ('SHIPPED','DELIVERED')""", one=True)
+    auto_rate = round((d["a"] or 0) * 100.0 / d["n"], 1) if d["n"] else 100.0
     return jsonify(ok=True, headline=f"过去 24 小时 AI 处理了 {runs['a']} 件事，"
                    f"其中 {pending} 件需要你确认",
                    runs_24h=runs["n"], actions_24h=runs["a"], pending=pending,
+                   auto_rate=auto_rate, scenarios=list(SCENARIOS),
                    llm_available=llm_available(),
                    params=agent_params(),
                    memory_n=q("SELECT COUNT(*) n FROM agent_memory", one=True)["n"])
@@ -359,6 +591,23 @@ def task_approve(tid):
     ok = True
     if t["action_type"] == "place_po" and params.get("po_id"):
         ok = purchasing.place(params["po_id"])
+    elif t["action_type"] == "apply_price" and params.get("suggestion_id"):
+        from ..services import ai as aisvc
+        ok = bool(aisvc.apply_price(params["suggestion_id"]))
+    elif t["action_type"] == "resolve_order" and params.get("order_id"):
+        from ..services import orders as ordersvc
+        ok = ordersvc.resolve_exception(params["order_id"], params.get("action", "approve"),
+                                        "AI建议+人工批准")
+    elif t["action_type"] == "create_transfer":
+        from .wms import _transfer_new
+        p = q("SELECT id, sku FROM products WHERE id=?", (params.get("product_id"),), one=True)
+        err, _tid = _transfer_new(p, params["from_wh"], params["to_wh"], params["qty"]) \
+            if p else ("商品不存在", None)
+        ok = err is None
+    elif t["action_type"] == "aftersale_decide" and params.get("ticket_id"):
+        from .aftersale import _approve, _ticket
+        ok, _err = _approve(_ticket(params["ticket_id"]), session.get("user") or "人工",
+                            note="AI建议+人工批准")
     x("UPDATE agent_tasks SET status='APPROVED', decided_at=?, decided_by=? WHERE id=?",
       (now(), session.get("user"), tid))
     t_write_memory("outcome", t["title"], f"人工批准：{t['title']}（{session.get('user')}）",
@@ -409,11 +658,11 @@ def memory_del(mid):
 
 # ================================================================ 定时巡检 + 演示数据
 def _job_patrol():
-    """周期巡检：有缺货才会真正动手；全自动模式下红级动作仍走人工确认。"""
-    run_restock(trigger="scheduler")
+    """周期全场景巡检：有活才真正动手；全自动模式下红级动作仍走人工确认。"""
+    run_all(trigger="scheduler")
 
 
-JOBS = [("AI员工·断货比价巡检", 900, _job_patrol)]
+JOBS = [("AI员工·全场景巡检", 900, _job_patrol)]
 
 
 def seed_demo():
