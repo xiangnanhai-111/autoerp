@@ -47,7 +47,7 @@ class TestAgent(unittest.TestCase):
 
     # ---------- 闭环：比价 + 记忆避坑 + 黄级自主下单 ----------
     def test_01_full_loop_memory_avoids_bad_supplier(self):
-        r = self.c.post("/api/aiagent/run", json={"mode": "auto"}).get_json()
+        r = self.c.post("/api/aiagent/run", json={"mode": "auto", "scenario": "restock"}).get_json()
         self.assertTrue(r["ok"])
         self.assertEqual(r["engine"], "rules")
         step = next(s for s in r["steps"] if s.get("sku") == "SKU-T001")
@@ -74,7 +74,7 @@ class TestAgent(unittest.TestCase):
         x("UPDATE rules SET params_json=? WHERE rtype='AGENT'",
           (json.dumps({"auto_po_limit_amount": 10, "max_skus_per_run": 10}),))
         drain_stock("SKU-T001", keep=0)
-        r = self.c.post("/api/aiagent/run", json={}).get_json()
+        r = self.c.post("/api/aiagent/run", json={"scenario": "restock"}).get_json()
         step = next(s for s in r["steps"] if s.get("sku") == "SKU-T001")
         self.assertEqual(step["action"], "need_confirm")
         po = q("SELECT * FROM purchase_orders WHERE id=?", (step["po"]["po_id"],), one=True)
@@ -93,7 +93,7 @@ class TestAgent(unittest.TestCase):
         x("UPDATE rules SET params_json=? WHERE rtype='AGENT'",
           (json.dumps({"auto_po_limit_amount": 10, "max_skus_per_run": 10}),))
         drain_stock("SKU-T001", keep=0)
-        r = self.c.post("/api/aiagent/run", json={}).get_json()
+        r = self.c.post("/api/aiagent/run", json={"scenario": "restock"}).get_json()
         t = q("SELECT * FROM agent_tasks WHERE status='PENDING' ORDER BY id DESC LIMIT 1", one=True)
         d = self.c.post(f"/api/aiagent/tasks/{t['id']}/reject",
                         json={"note": "这家最近涨价，先不补"}).get_json()
@@ -108,7 +108,7 @@ class TestAgent(unittest.TestCase):
     def test_04_all_flagged_escalates(self):
         aiagent.t_write_memory("outcome", "义乌市百汇日用品厂", "义乌市百汇日用品厂 质量问题批量退货 → 不再优先")
         drain_stock("SKU-T001", keep=0)
-        r = self.c.post("/api/aiagent/run", json={}).get_json()
+        r = self.c.post("/api/aiagent/run", json={"scenario": "restock"}).get_json()
         step = next(s for s in r["steps"] if s.get("sku") == "SKU-T001")
         self.assertEqual(step["action"], "need_confirm")
         t = q("SELECT * FROM agent_tasks WHERE status='PENDING' ORDER BY id DESC LIMIT 1", one=True)
@@ -119,7 +119,7 @@ class TestAgent(unittest.TestCase):
     # ---------- 无货源绑定 → 默认供应链兜底 ----------
     def test_05_no_link_fallback(self):
         drain_stock("SKU-H102", keep=0)  # H102 无 1688 货源绑定
-        r = self.c.post("/api/aiagent/run", json={}).get_json()
+        r = self.c.post("/api/aiagent/run", json={"scenario": "restock"}).get_json()
         step = next((s for s in r["steps"] if s.get("sku") == "SKU-H102"), None)
         self.assertIsNotNone(step)
         self.assertEqual(step["action"], "fallback_po")
