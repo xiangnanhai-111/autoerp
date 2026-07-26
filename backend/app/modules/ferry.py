@@ -247,10 +247,18 @@ def import_template(kind):
 
 # ---------------- 演示数据 ----------------
 def seed_demo():
-    if q("SELECT 1 FROM shops WHERE code='OZ-CSV' LIMIT 1", one=True):
-        return
+    """三大平台各一家文件摆渡店铺：同一个中央库存池（一盘货防超卖）。幂等。"""
     from ..vault import enc_config
-    x("""INSERT INTO shops(code,name,platform,adapter,enabled,config_json)
-         VALUES('OZ-CSV','Ozon 主店（文件摆渡）','Ozon','csv',1,?)""",
-      (enc_config({"ferry_platform": "ozon", "commission_rate": 0.08}),))
-    log_event("ferry", "通道C演示店铺 OZ-CSV 已就绪：上传 Ozon 后台导出的订单 CSV 即可入库")
+    demo = [("OZ-CSV", "Ozon 主店（文件摆渡）", "Ozon", "ozon", 0.08),
+            ("AMZ-CSV", "Amazon 店（文件摆渡）", "Amazon", "amazon", 0.15),
+            ("TT-CSV", "TikTok Shop（文件摆渡）", "TikTok", "tiktok", 0.06)]
+    added = []
+    for code, name, platform, preset, cr in demo:
+        if q("SELECT 1 FROM shops WHERE code=? LIMIT 1", (code,), one=True):
+            continue
+        x("""INSERT INTO shops(code,name,platform,adapter,enabled,config_json)
+             VALUES(?,?,?,'csv',1,?)""",
+          (code, name, platform, enc_config({"ferry_platform": preset, "commission_rate": cr})))
+        added.append(code)
+    if added:
+        log_event("ferry", f"通道C演示店铺就绪：{'/'.join(added)}（三平台共用一盘货，防超卖）")
