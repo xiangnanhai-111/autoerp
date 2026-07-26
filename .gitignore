@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+*.db
+*.db-wal
+*.db-shm
+.venv/
+venv/
+.env
+data/
+backups/
+diagnostics/
+*.log
+.DS_Store

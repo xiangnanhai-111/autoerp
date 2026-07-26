@@ -1,0 +1,16 @@
+services:
+  autoerp:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - erp-data:/data
+    environment:
+      - ERP_SECRET=change-me-in-production
+      # 可选：配置后经营简报由大模型生成
+      # - LLM_API_KEY=sk-xxx
+      # - LLM_BASE_URL=https://api.openai.com/v1
+      # - LLM_MODEL=gpt-4o-mini
+    restart: unless-stopped
+volumes:
+  erp-data:

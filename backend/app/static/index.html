@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AutoERP · 全渠道电商全自动ERP</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div id="login" class="login-wrap" style="display:none">
+  <div class="login">
+    <h2>AutoERP</h2>
+    <p>全渠道电商 · 全自动 ERP 工作台</p>
+    <div class="err" id="login-err"></div>
+    <input id="lg-user" placeholder="用户名（admin）" value="admin">
+    <input id="lg-pass" type="password" placeholder="密码（admin123）" value="admin123">
+    <button class="btn" onclick="doLogin()">登 录</button>
+  </div>
+</div>
+
+<div id="app" style="display:none">
+  <div class="side">
+    <div class="logo">AutoERP<small>让人只处理例外，其余交给系统</small></div>
+    <div class="nav" id="nav"></div>
+    <div class="foot">v2.0 · Flask/SQLite<br>适配器：模拟平台（可切真实API）</div>
+  </div>
+  <div class="main" id="main"></div>
+</div>
+<script src="/static/app.js"></script>
+</body>
+</html>
