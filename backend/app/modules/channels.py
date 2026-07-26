@@ -32,6 +32,18 @@ PLATFORMS = {
         "apply_note": "无需申请：本地模拟适配器，保存即可跑通全链路，用于演示与联调。",
         "checklist": ["新建店铺（本页向导保存即可）", "总览页自检应返回 ok", "观察订单页开始自动进单"],
     },
+    "csv": {
+        "label": "文件摆渡（通道C）", "apply_url": "-",
+        "fields": [
+            {"key": "ferry_platform", "label": "列名映射预设", "hint": "ozon/amazon/tiktok/generic，决定导入文件表头识别", "required": False},
+            {"key": "commission_rate", "label": "平台佣金率", "hint": "小数，如 0.08，勾对期望值用", "required": False},
+        ],
+        "sign_algo": "无（不调平台接口，用户上传后台导出文件）",
+        "apply_note": "无需任何申请与授权，今天下午就能用：平台后台导出订单/账单文件 → 文件摆渡页上传；"
+                      "发货后导出平台模板回传。官方 API 审批下来后可无缝切换适配器。",
+        "checklist": ["本页向导保存店铺（选择列名映射预设）", "平台后台导出订单 CSV",
+                      "文件摆渡页上传 → 自动走完审单/分仓", "发货后导出批量发货模板回传平台"],
+    },
     "taobao": {
         "label": "淘宝/天猫", "apply_url": "https://open.taobao.com",
         "fields": [
@@ -154,6 +166,7 @@ PLATFORMS = {
 
 DEFAULT_LIMITS = {          # platform: (qps, daily_quota, burst, note)
     "mock": (100, 10000000, 200, "本地模拟，无真实限流"),
+    "csv": (100, 10000000, 200, "文件摆渡不调平台接口，无限流"),
     "taobao": (10, 1000000, 20, "TOP 按应用等级限流，超限返回 isv.rate-limit"),
     "jd": (5, 100000, 10, "宙斯按接口配额，大促收紧；超限 code=19"),
     "pdd": (5, 100000, 8, "限流最严：70031/70032 需令牌桶+指数退避"),
@@ -218,6 +231,9 @@ def create_shop():
             cfg[f["key"]] = v
     if platform == "mock":       # mock 数值字段转型，保持与 seed 店铺一致
         cfg = {"order_rate": float(creds.get("order_rate") or 2),
+               "commission_rate": float(creds.get("commission_rate") or 0.05)}
+    elif platform == "csv":      # 文件摆渡：佣金率转数值，映射预设留字符串
+        cfg = {"ferry_platform": (str(creds.get("ferry_platform") or "generic").strip().lower()),
                "commission_rate": float(creds.get("commission_rate") or 0.05)}
     sid = x("INSERT INTO shops(code,name,platform,adapter,enabled,config_json) VALUES(?,?,?,?,1,?)",
             (code, name, meta.get("label", platform), platform, enc_config(cfg)))

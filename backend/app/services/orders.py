@@ -23,39 +23,46 @@ def _shop_fail(shop, stage, e):
         log_event("error", f"店铺[{shop['code']}]{stage}失败：{str(e)[:120]}")
 
 
+def pull_shop_orders(shop):
+    """单店抓单入库（幂等）+ 取消处理。供 pull_orders 轮询与文件摆渡等按店触发共用。"""
+    ad = get_adapter(shop)
+    try:
+        new_orders = ad.fetch_new_orders()
+        cancels = ad.fetch_cancellations()
+    except NotImplementedError:
+        return 0
+    except Exception as e:  # 缺凭证/平台故障/限流耗尽：跳过该店，其余店铺继续
+        _shop_fail(shop, "抓单", e)
+        return 0
+    created = 0
+    for o in new_orders:
+        if q("SELECT id FROM orders WHERE platform_no=?", (o["platform_no"],), one=True):
+            continue  # 幂等：重复推送直接跳过
+        cost = 0.0
+        oid = x("""INSERT INTO orders(shop_id,platform_no,buyer,receiver,address,region,amount,
+                   status,auto,created_at,paid_at) VALUES(?,?,?,?,?,?,?,'NEW',1,?,?)""",
+                (shop["id"], o["platform_no"], o["buyer"], o["receiver"], o["address"],
+                 o["region"], o["amount"], now(), o.get("paid_at", now())))
+        for it in o["items"]:
+            p = q("SELECT id, cost FROM products WHERE sku=?", (it["sku"],), one=True)
+            if p:
+                x("INSERT INTO order_items(order_id,product_id,qty,price) VALUES(?,?,?,?)",
+                  (oid, p["id"], it["qty"], it["price"]))
+                cost += p["cost"] * it["qty"]
+        x("UPDATE orders SET cost=? WHERE id=?", (round(cost, 2), oid))
+        created += 1
+    for pno in cancels:
+        # 条件迁移：只允许发货前取消；订单若已被并发线程推进到 ROUTING 及之后则拒绝，避免孤儿锁
+        if xr("UPDATE orders SET status='CANCELLED', cancel_reason='买家取消' "
+              "WHERE platform_no=? AND status IN ('NEW','AUDITED')", (pno,)) == 1:
+            log_event("order", f"订单 {pno} 买家取消，已自动关闭")
+    return created
+
+
 def pull_orders():
     created = 0
     for shop in q("SELECT * FROM shops WHERE enabled=1"):
-        ad = get_adapter(shop)
-        try:
-            new_orders = ad.fetch_new_orders()
-            cancels = ad.fetch_cancellations()
-        except NotImplementedError:
-            continue
-        except Exception as e:  # 缺凭证/平台故障/限流耗尽：跳过该店，其余店铺继续
-            _shop_fail(shop, "抓单", e)
-            continue
-        for o in new_orders:
-            if q("SELECT id FROM orders WHERE platform_no=?", (o["platform_no"],), one=True):
-                continue  # 幂等：重复推送直接跳过
-            cost = 0.0
-            oid = x("""INSERT INTO orders(shop_id,platform_no,buyer,receiver,address,region,amount,
-                       status,auto,created_at,paid_at) VALUES(?,?,?,?,?,?,?,'NEW',1,?,?)""",
-                    (shop["id"], o["platform_no"], o["buyer"], o["receiver"], o["address"],
-                     o["region"], o["amount"], now(), o.get("paid_at", now())))
-            for it in o["items"]:
-                p = q("SELECT id, cost FROM products WHERE sku=?", (it["sku"],), one=True)
-                if p:
-                    x("INSERT INTO order_items(order_id,product_id,qty,price) VALUES(?,?,?,?)",
-                      (oid, p["id"], it["qty"], it["price"]))
-                    cost += p["cost"] * it["qty"]
-            x("UPDATE orders SET cost=? WHERE id=?", (round(cost, 2), oid))
-            created += 1
-        for pno in cancels:
-            # 条件迁移：只允许发货前取消；订单若已被并发线程推进到 ROUTING 及之后则拒绝，避免孤儿锁
-            if xr("UPDATE orders SET status='CANCELLED', cancel_reason='买家取消' "
-                  "WHERE platform_no=? AND status IN ('NEW','AUDITED')", (pno,)) == 1:
-                log_event("order", f"订单 {pno} 买家取消，已自动关闭")
+        created += pull_shop_orders(shop)
     if created:
         log_event("order", f"自动抓单 {created} 笔")
     return created

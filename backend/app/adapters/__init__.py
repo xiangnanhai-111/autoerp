@@ -1,3 +1,4 @@
+from .csv_file import CsvFileAdapter
 from .mock import MockAdapter
 from .taobao import TaobaoAdapter
 from .jd import JdAdapter
@@ -10,6 +11,7 @@ from .tiktok import TikTokAdapter
 
 REGISTRY = {
     "mock": MockAdapter,        # 模拟平台（演示/联调）
+    "csv": CsvFileAdapter,      # 通道C·文件摆渡（上传平台导出文件，零门槛兜底，永不失效）
     "taobao": TaobaoAdapter,    # 淘宝/天猫（骨架，填密钥后启用）
     # 新平台：实现 PlatformAdapter 后在此注册，如 "jd": JdAdapter, "amazon": AmazonAdapter
     "jd": JdAdapter,            # 京东宙斯（骨架，填密钥后启用）

@@ -108,7 +108,7 @@ class TestChannels(unittest.TestCase):
         for key, cls in REGISTRY.items():
             adp = cls(dict(shop, adapter=key))
             self.assertEqual(adp.platform, key)
-            if key != "mock":   # 真实骨架业务方法必须精确抛 NotImplementedError
+            if key not in ("mock", "csv"):   # 真实骨架业务方法必须精确抛 NotImplementedError（mock/csv 本地通道除外）
                 with self.assertRaises(NotImplementedError):
                     adp.fetch_new_orders()
                 with self.assertRaises(NotImplementedError):
