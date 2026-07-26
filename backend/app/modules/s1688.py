@@ -15,6 +15,7 @@ import json, time, random, zlib
 from flask import Blueprint, request, jsonify
 from ..db import q, x, xr, now, log_event, get_setting, set_setting
 from ..adapters.ali1688 import Ali1688Client, PAY_NOTE
+from ..vault import dec_config, enc_config
 
 MODULE = {"key": "s1688", "label": "1688货源", "icon": "🧧", "order": 22}
 
@@ -87,7 +88,7 @@ def _dropship_shop_ids():
     ids = []
     for s in q("SELECT id, config_json FROM shops WHERE enabled=1"):
         try:
-            cfg = json.loads(s["config_json"] or "{}")
+            cfg = dec_config(s["config_json"])
         except ValueError:
             continue
         if cfg.get("sourcing_mode") == "dropship":
@@ -701,8 +702,8 @@ def seed_demo():
     if not q("SELECT id FROM shops WHERE code='CB1688'", one=True):
         x("""INSERT INTO shops(code,name,platform,adapter,enabled,config_json)
              VALUES('CB1688','TikTok Shop 美区（无货源）','TikTok','mock',1,?)""",
-          (json.dumps({"order_rate": 1, "commission_rate": 0.08,
-                       "sourcing_mode": "dropship"}, ensure_ascii=False),))
+          (enc_config({"order_rate": 1, "commission_rate": 0.08,
+                       "sourcing_mode": "dropship"}),))
         log_event("s1688", "跨境无货源店铺 CB1688 已接入（sourcing_mode=dropship）")
     if not q("SELECT id FROM s1688_supply_links LIMIT 1", one=True):
         for sku, suffix, supplier, disc, moq, primary in DEMO_LINKS:

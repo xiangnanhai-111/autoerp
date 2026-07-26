@@ -14,6 +14,7 @@
 import json, time, math, random
 from flask import Blueprint, request, jsonify
 from ..db import q, x, now, log_event, get_setting, set_setting
+from ..vault import dec_config, enc_config
 
 MODULE = {"key": "fx", "label": "跨境金融", "icon": "💱", "order": 24}
 
@@ -754,7 +755,7 @@ def _cross_shops():
     out = []
     for s in q("SELECT * FROM shops WHERE enabled=1"):
         try:
-            cur = (json.loads(s["config_json"] or "{}").get("currency") or "CNY").upper()
+            cur = (dec_config(s["config_json"]).get("currency") or "CNY").upper()
         except (ValueError, TypeError):
             continue
         if cur != "CNY" and cur in CURRENCIES:
@@ -1122,10 +1123,10 @@ def seed_demo():
     s = q("SELECT * FROM shops WHERE code='AMZ01'", (), one=True)
     if s:
         try:
-            cfg = json.loads(s["config_json"] or "{}")
-        except (ValueError, TypeError):
+            cfg = dec_config(s["config_json"])
+        except ValueError:
             cfg = {}
         if "currency" not in cfg:
             cfg["currency"] = "USD"
-            x("UPDATE shops SET config_json=? WHERE id=?", (json.dumps(cfg), s["id"]))
+            x("UPDATE shops SET config_json=? WHERE id=?", (enc_config(cfg), s["id"]))
             log_event("fx", "店铺 AMZ01 标记为跨境店（结算币种 USD），订单利润将按时点汇率折算 CNY")

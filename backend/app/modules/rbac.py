@@ -91,7 +91,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS rbac_users(
   id INTEGER PRIMARY KEY, username TEXT UNIQUE, pass_hash TEXT, salt TEXT,
   name TEXT, role TEXT DEFAULT 'viewer', enabled INTEGER DEFAULT 1,
-  created_at REAL, last_login_at REAL);
+  created_at REAL, last_login_at REAL, must_change_pw INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS rbac_perms(
   id INTEGER PRIMARY KEY, role TEXT, resource TEXT, action TEXT, allowed INTEGER DEFAULT 0);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_rbac_perms_key ON rbac_perms(role, resource, action);
@@ -126,12 +126,12 @@ def _verify_pw(password, salt_hex, stored_hash):
         return False
 
 
-def _create_user(username, password, name, role, enabled=1):
+def _create_user(username, password, name, role, enabled=1, must_change=0):
     salt = secrets.token_hex(16)
     return x(
-        "INSERT INTO rbac_users(username,pass_hash,salt,name,role,enabled,created_at) "
-        "VALUES(?,?,?,?,?,?,?)",
-        (username, _hash_pw(password, salt), salt, name, role, enabled, now()),
+        "INSERT INTO rbac_users(username,pass_hash,salt,name,role,enabled,created_at,must_change_pw) "
+        "VALUES(?,?,?,?,?,?,?,?)",
+        (username, _hash_pw(password, salt), salt, name, role, enabled, now(), int(must_change)),
     )
 
 
@@ -301,6 +301,8 @@ def _do_login():
     session["user"] = u["username"]
     session["role"] = u["role"]
     session["uid"] = u["id"]
+    must_change = bool(u.get("must_change_pw"))
+    session["must_change"] = must_change
     x("UPDATE rbac_users SET last_login_at=? WHERE id=?", (now(), u["id"]))
     # 新 IP 登录检测：历史成功登录中从未出现过的来源 IP → 写入核心告警中心
     prev = q("SELECT COUNT(*) n FROM rbac_login_logs WHERE username=? AND success=1",
@@ -315,7 +317,8 @@ def _do_login():
     _LAST_SEEN[uname] = now()
     g.rbac_login_logged = True
     return jsonify(ok=True, user=u["username"], role=u["role"],
-                   role_label=ROLES.get(u["role"], u["role"]), name=u["name"])
+                   role_label=ROLES.get(u["role"], u["role"]), name=u["name"],
+                   must_change=must_change)
 
 
 @bp.record_once
@@ -341,11 +344,8 @@ def _install_login_gate(state):
         if request.path == "/api/rbac/login":
             return _do_login()
         if request.path == "/api/login":
-            d = request.get_json(silent=True) or {}
-            uname = (d.get("username") or "").strip()
-            if uname and uname != "admin":
-                # 非 admin 走用户表验证；admin 保持核心逻辑 100% 兼容
-                return _do_login()
+            # 全部账号（含 admin）统一走用户表验证——核心不再有任何内置账号（P1：无后门）
+            return _do_login()
         return None
 
     app.before_request(rbac_login_gate)
@@ -423,8 +423,12 @@ def change_password():
     err = _pw_check(new)
     if err:
         return jsonify(ok=False, msg=err), 400
+    if new == old:
+        return jsonify(ok=False, msg="新密码不能与旧密码相同"), 400
     salt = secrets.token_hex(16)
-    x("UPDATE rbac_users SET pass_hash=?, salt=? WHERE id=?", (_hash_pw(new, salt), salt, u["id"]))
+    x("UPDATE rbac_users SET pass_hash=?, salt=?, must_change_pw=0 WHERE id=?",
+      (_hash_pw(new, salt), salt, u["id"]))
+    session["must_change"] = False
     log_event("system", f"用户 {u['username']} 修改了自己的密码")
     return jsonify(ok=True)
 
@@ -525,7 +529,9 @@ def user_reset_password(uid):
     if err:
         return jsonify(ok=False, msg=err), 400
     salt = secrets.token_hex(16)
-    x("UPDATE rbac_users SET pass_hash=?, salt=? WHERE id=?", (_hash_pw(pw, salt), salt, uid))
+    # 管理员代重置的密码视为临时密码：该用户下次登录强制改密
+    x("UPDATE rbac_users SET pass_hash=?, salt=?, must_change_pw=1 WHERE id=?",
+      (_hash_pw(pw, salt), salt, uid))
     _clear_fails(u["username"])  # 重置密码同时解除锁定
     log_event("system", f"用户 {u['username']} 密码已重置，操作人 {session.get('user')}")
     return jsonify(ok=True)
@@ -867,6 +873,52 @@ def stats():
                    series_fail=_hour_series("rbac_login_logs", "success=0"))
 
 
+# ---------------- 全局权限强拦截（HOOKS.before_request，P0 核心修复） ----------------
+# 核心 API 路径段 → 权限资源；插件模块的路径段即模块 key（/api/wms/* → 资源 wms）
+_SEG_RESOURCE = {
+    "dashboard": "dash", "orders": "orders", "inventory": "inventory",
+    "purchases": "purchases", "finance": "finance", "ai": "ai",
+    "settings": "settings", "shops": "settings", "rules": "settings", "control": "settings",
+}
+# 无需权限判定的路径（登录/登出/导航所需模块列表；未登录已由核心守卫拦截）
+_GUARD_OPEN = {"/api/login", "/api/logout", "/api/modules"}
+# 强制改密期间仍放行的路径（改密/查看自己/退出）
+_MUST_CHANGE_OPEN = {"/api/rbac/change_password", "/api/rbac/me", "/api/rbac/logout",
+                     "/api/logout", "/api/login", "/api/rbac/login"}
+_DYN_SYNCED = False  # 进程内只做一次动态资源默认权限补齐
+
+
+def _global_guard(req, sess):
+    """挂在核心 before_request 上的全局强拦截：
+    1) 强制改密：默认/临时密码未改前，除改密相关外全部 403；
+    2) 权限矩阵：按「路径段→资源 + 方法→读写」查 rbac_perms，未知资源默认拒绝（deny-by-default）。
+    返回 None 放行，返回 Response 短路。"""
+    global _DYN_SYNCED
+    path = req.path
+    if not path.startswith("/api/") or path in _GUARD_OPEN:
+        return None
+    if not sess.get("user"):
+        return None  # 未登录场景由核心 auth_guard 负责 401
+    if sess.get("must_change") and path not in _MUST_CHANGE_OPEN:
+        return jsonify(ok=False, must_change=True,
+                       msg="首次登录须先修改初始密码（安全策略）"), 403
+    seg = path.split("/")[2] if path.count("/") >= 2 else ""
+    if seg == "rbac":
+        return None  # rbac 自身接口由本模块 bp.before_request 强拦截
+    role = _role()
+    if role == "admin":
+        return None
+    if not _DYN_SYNCED:
+        _sync_dynamic_perms()  # 插件模块首次访问时补默认权限行（读=全员，写=仅 admin）
+        _DYN_SYNCED = True
+    res = _SEG_RESOURCE.get(seg, seg)
+    act = "read" if req.method in ("GET", "HEAD", "OPTIONS") else "write"
+    if not _can(role, res, act):
+        return jsonify(ok=False, msg=f"当前角色（{ROLES.get(role, role)}）无"
+                       f"「{res}」模块的{'读取' if act == 'read' else '写'}权限"), 403
+    return None
+
+
 # ---------------- 操作审计钩子（HOOKS.after_request） ----------------
 _SENSITIVE_PATTERNS = ("/rules/", "/apply", "/reset_password", "/rbac/perms")
 
@@ -930,7 +982,7 @@ def _audit_after(req, resp, sess):
                    "登录成功（核心通道）" if ok else "用户名或密码错误（核心通道）")
 
 
-HOOKS = {"after_request": _audit_after}
+HOOKS = {"after_request": _audit_after, "before_request": _global_guard}
 
 
 # ---------------- 定时任务：审计/登录历史/锁定表清理 ----------------
@@ -956,14 +1008,20 @@ def _migrate():
 def seed_demo():
     _migrate()
     if not q("SELECT 1 FROM rbac_users LIMIT 1", one=True):
+        # admin 初始密码：优先环境变量 ERP_ADMIN_PASS（部署方自设，视为正式密码）；
+        # 未设置则用默认值并标记 must_change_pw，首次登录强制改密（P1：无后门）
+        import os as _os
+        env_pw = _os.environ.get("ERP_ADMIN_PASS")
+        _create_user("admin", env_pw or "admin123", "系统管理员", "admin",
+                     must_change=0 if env_pw else 1)
         for uname, pw, name, role in [
-            ("admin", "admin123", "系统管理员", "admin"),
             ("ops1", "ops123456", "运营·小李", "ops"),
             ("fin1", "fin123456", "财务·小王", "finance"),
             ("view1", "view123456", "访客·只读", "viewer"),
         ]:
             _create_user(uname, pw, name, role)
-        log_event("system", "RBAC 初始化：内置 admin/ops1/fin1/view1 四个演示账号")
+        log_event("system", "RBAC 初始化：内置 admin/ops1/fin1/view1 四个演示账号"
+                  + ("" if env_pw else "（admin 首次登录须改密）"))
     if not q("SELECT 1 FROM rbac_perms LIMIT 1", one=True):
         for role, res, act, allowed in _default_matrix():
             _upsert_perm(role, res, act, allowed)

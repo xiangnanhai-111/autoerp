@@ -7,18 +7,11 @@ from .services import finance as finsvc, ai as aisvc, scheduler
 
 bp = Blueprint("api", __name__, url_prefix="/api")
 
-import os
-ADMIN_USER = os.environ.get("ERP_ADMIN_USER", "admin")
-ADMIN_PASS = os.environ.get("ERP_ADMIN_PASS", "admin123")  # 生产环境务必用环境变量覆盖并启用 HTTPS
-
-
 @bp.post("/login")
 def login():
-    d = request.json or {}
-    if d.get("username") == ADMIN_USER and d.get("password") == ADMIN_PASS:
-        session["user"] = ADMIN_USER
-        return jsonify(ok=True, user=ADMIN_USER)
-    return jsonify(ok=False, msg="用户名或密码错误"), 401
+    """登录统一走 rbac 用户表（rbac_login_gate 在路由前接管本路径）。
+    走到这里说明 rbac 模块未加载——不提供任何内置账号兜底（P1：无后门）。"""
+    return jsonify(ok=False, msg="用户体系（rbac 模块）未加载，无法登录"), 503
 
 
 @bp.post("/logout")
@@ -191,7 +184,13 @@ def ai_summary():
 # ---------- 设置 ----------
 @bp.get("/settings")
 def settings():
+    from .vault import dec_config, mask_config
     shops = q("SELECT * FROM shops ORDER BY id")
+    for s in shops:  # 密钥不进前端：解密后掩码展示（编辑走渠道接入向导逐字段合并）
+        try:
+            s["config_json"] = json.dumps(mask_config(dec_config(s["config_json"])), ensure_ascii=False)
+        except ValueError:
+            s["config_json"] = "{}"
     rules = q("SELECT * FROM rules ORDER BY rtype, priority")
     return jsonify(shops=shops, rules=rules, paused=get_setting("automation_paused", False))
 

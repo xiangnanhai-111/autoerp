@@ -25,6 +25,7 @@ partner_id / shop_id 体系（Shopee 特色，区别于国内平台）：
 """
 import hashlib, hmac, time, json, requests
 from .base import PlatformAdapter
+from ..vault import dec_config
 
 HOST = "https://partner.shopeemobile.com"             # 生产（全球通用）
 HOST_TEST = "https://partner.test-stable.shopeemobile.com"  # 测试环境
@@ -63,7 +64,7 @@ class ShopeeAdapter(PlatformAdapter):
     REQUIRED_KEYS = ("partner_id", "partner_key", "shop_id", "access_token")
 
     def _cfg(self):
-        return json.loads(self.shop.get("config_json") or "{}")
+        return dec_config(self.shop.get("config_json"))
 
     # ---------------- 调用框架（店铺级 API） ----------------
     def _call(self, api_path, method="GET", query=None, body=None, test_env=False):

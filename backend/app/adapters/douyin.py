@@ -24,6 +24,7 @@
 """
 import hashlib, hmac, time, json, requests
 from .base import PlatformAdapter
+from ..vault import dec_config
 
 GATEWAY = "https://openapi-fxg.jinritemai.com"
 
@@ -60,7 +61,7 @@ class DouyinAdapter(PlatformAdapter):
     REQUIRED_KEYS = ("app_key", "app_secret", "access_token")
 
     def _cfg(self):
-        return json.loads(self.shop.get("config_json") or "{}")
+        return dec_config(self.shop.get("config_json"))
 
     # ---------------- token 刷新框架 ----------------
     def refresh_token(self):

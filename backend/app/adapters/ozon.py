@@ -37,6 +37,7 @@ import time
 import requests
 
 from .base import PlatformAdapter
+from ..vault import dec_config
 
 OZON_API_BASE = "https://api-seller.ozon.ru"
 
@@ -202,7 +203,7 @@ class OzonAdapter(PlatformAdapter):
     # 基础设施：配置 / 认证头 / 统一调用（重试退避 + 结构化错误）
     # ------------------------------------------------------------------
     def _cfg(self):
-        return json.loads(self.shop.get("config_json") or "{}")
+        return dec_config(self.shop.get("config_json"))
 
     def _headers(self):
         cfg = self._cfg()

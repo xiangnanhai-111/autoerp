@@ -6,7 +6,9 @@ services:
     volumes:
       - erp-data:/data
     environment:
-      - ERP_SECRET=change-me-in-production
+      - ERP_SECRET=change-me-in-production      # 会话签名密钥，生产必改
+      # - ERP_CONFIG_KEY=change-me-too          # 平台密钥加密主密钥（缺省回落 ERP_SECRET；设置后不可更换，否则已存密文无法解开）
+      # - ERP_ADMIN_PASS=your-strong-password   # admin 初始密码；不设置则首次登录强制改密
       # 可选：配置后经营简报由大模型生成
       # - LLM_API_KEY=sk-xxx
       # - LLM_BASE_URL=https://api.openai.com/v1

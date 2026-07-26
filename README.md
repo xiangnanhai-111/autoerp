@@ -28,7 +28,8 @@
 **方式一：Docker（推荐）**
 ```bash
 docker compose up -d
-# 打开 http://localhost:8000  账号 admin / 密码 admin123
+# 打开 http://localhost:8000  账号 admin / 初始密码 admin123（首次登录强制改密）
+# 或在 docker-compose.yml 设置 ERP_ADMIN_PASS 直接指定正式密码
 ```
 
 **方式二：直接运行（仅需 Python 3.10+）**

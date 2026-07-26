@@ -4,6 +4,7 @@
 import random, time, json
 from .base import PlatformAdapter
 from ..db import q, now
+from ..vault import dec_config
 
 FIRST = "王李张刘陈杨黄赵吴周徐孙马朱胡郭何高林罗"
 LAST = "伟芳娜敏静磊军洋勇艳杰娟涛明超秀兰霞平刚桂英"
@@ -28,7 +29,7 @@ class MockAdapter(PlatformAdapter):
     platform = "mock"
 
     def _cfg(self):
-        return json.loads(self.shop.get("config_json") or "{}")
+        return dec_config(self.shop.get("config_json"))
 
     def fetch_new_orders(self):
         cfg = self._cfg()

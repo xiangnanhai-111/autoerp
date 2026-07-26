@@ -15,8 +15,24 @@ function showLogin() { $("#login").style.display = "flex"; $("#app").style.displ
 async function doLogin() {
   const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ username: $("#lg-user").value, password: $("#lg-pass").value }) });
+  const d = await r.json().catch(() => ({}));
+  if (r.ok && d.must_change) { await forceChangePassword($("#lg-user").value); return; }
   if (r.ok) { $("#login").style.display = "none"; $("#app").style.display = "flex"; await loadModules(); route(); }
-  else $("#login-err").textContent = "用户名或密码错误";
+  else $("#login-err").textContent = d.msg || "用户名或密码错误";
+}
+
+/* 首次登录（或管理员重置后）强制修改初始密码，改完自动进入系统 */
+async function forceChangePassword(username) {
+  const old = $("#lg-pass").value;
+  let pw = prompt(`账号 ${username} 使用的是初始密码，出于安全必须先设置新密码（至少 6 位）：`);
+  while (pw !== null) {
+    const r = await fetch("/api/rbac/change_password", { method: "POST",
+      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ old, new: pw }) });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) { $("#login").style.display = "none"; $("#app").style.display = "flex"; await loadModules(); route(); return; }
+    pw = prompt(`修改失败：${d.msg || "未知错误"}，请重新输入新密码：`);
+  }
+  $("#login-err").textContent = "必须修改初始密码后才能使用系统";
 }
 
 const ST = { NEW: "新单", AUDITED: "已审单", ROUTING: "分仓中", ROUTED: "已分仓", PACKING: "出库中",

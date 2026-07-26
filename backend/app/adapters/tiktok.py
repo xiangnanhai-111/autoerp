@@ -19,6 +19,7 @@
 """
 import hashlib, hmac, time, json, requests
 from .base import PlatformAdapter
+from ..vault import dec_config
 
 HOST = "https://open-api.tiktokglobalshop.com"     # 全球统一网关（含美区/东南亚/英区）
 AUTH_HOST = "https://auth.tiktok-shops.com"        # 授权/token 独立域名（不参与业务签名）
@@ -108,7 +109,7 @@ class TikTokAdapter(PlatformAdapter):
     OPTIONAL_KEYS = ("shop_cipher", "refresh_token", "lookback_sec", "max_retries", "backoff_base")
 
     def _cfg(self):
-        return json.loads(self.shop.get("config_json") or "{}")
+        return dec_config(self.shop.get("config_json"))
 
     def _require_cfg(self):
         cfg = self._cfg()

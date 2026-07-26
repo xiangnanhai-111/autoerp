@@ -3,6 +3,7 @@ import json, time
 from flask import Blueprint, request, jsonify
 from ..db import q, x, now, log_event
 from ..adapters import REGISTRY, get_adapter
+from ..vault import dec_config, enc_config
 
 MODULE = {"key": "channels", "label": "渠道接入", "icon": "🔌", "order": 20}
 
@@ -174,7 +175,7 @@ def _shop_selftest(shop):
         adp = get_adapter(shop)          # 实例化 + 探活（mock push_inventory 恒 ok）
         r = adp.push_inventory({})
         return {"status": "ok", "label": "ok", "detail": "模拟适配器连通正常" if r.get("ok") else "异常"}
-    cfg = json.loads(shop.get("config_json") or "{}")
+    cfg = dec_config(shop.get("config_json"))
     required = list(getattr(cls, "REQUIRED_KEYS", ()) or
                     [f["key"] for f in PLATFORMS.get(adapter_key, {}).get("fields", []) if f.get("required")])
     missing = [k for k in required if not str(cfg.get(k) or "").strip()]
@@ -219,7 +220,7 @@ def create_shop():
         cfg = {"order_rate": float(creds.get("order_rate") or 2),
                "commission_rate": float(creds.get("commission_rate") or 0.05)}
     sid = x("INSERT INTO shops(code,name,platform,adapter,enabled,config_json) VALUES(?,?,?,?,1,?)",
-            (code, name, meta.get("label", platform), platform, json.dumps(cfg, ensure_ascii=False)))
+            (code, name, meta.get("label", platform), platform, enc_config(cfg)))
     log_event("system", f"渠道接入：新增店铺 {name}({code}) → 适配器 {platform}")
     shop = q("SELECT * FROM shops WHERE id=?", (sid,), one=True)
     return jsonify(ok=True, id=sid, selftest=_shop_selftest(shop))
@@ -236,7 +237,7 @@ def update_credentials(sid):
     if not isinstance(creds, dict) or not creds:
         return jsonify(ok=False, msg="credentials 不能为空"), 400
     allowed = {f["key"] for f in PLATFORMS.get(shop["adapter"], {}).get("fields", [])}
-    cfg = json.loads(shop["config_json"] or "{}")
+    cfg = dec_config(shop["config_json"])
     changed = []
     for k, v in creds.items():
         if allowed and k not in allowed:
@@ -245,7 +246,7 @@ def update_credentials(sid):
         if v:
             cfg[k] = v
             changed.append(k)
-    x("UPDATE shops SET config_json=? WHERE id=?", (json.dumps(cfg, ensure_ascii=False), sid))
+    x("UPDATE shops SET config_json=? WHERE id=?", (enc_config(cfg), sid))
     log_event("system", f"渠道接入：更新店铺 {shop['name']} 凭证字段 {','.join(changed) or '-'}")
     shop = q("SELECT * FROM shops WHERE id=?", (sid,), one=True)
     return jsonify(ok=True, changed=changed, selftest=_shop_selftest(shop))
@@ -485,7 +486,7 @@ def push_douyin(sid):
     shop = q("SELECT * FROM shops WHERE id=?", (sid,), one=True)
     if not shop:
         return jsonify(code=40004, msg="shop not found"), 404
-    cfg = json.loads(shop["config_json"] or "{}")
+    cfg = dec_config(shop["config_json"])
     body = request.get_data(as_text=True) or ""
     sign = request.headers.get("event-sign", "")
     ok = dy_verify_push(cfg.get("app_key", ""), cfg.get("app_secret", ""), body, sign)

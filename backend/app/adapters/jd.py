@@ -22,6 +22,7 @@
 """
 import hashlib, time, json, requests
 from .base import PlatformAdapter
+from ..vault import dec_config
 
 ROUTER = "https://api.jd.com/routerjson"          # 生产路由网关
 ROUTER_SANDBOX = "https://api-dev.jd.com/routerjson"  # 沙箱（联调用）
@@ -66,7 +67,7 @@ class JdAdapter(PlatformAdapter):
     REQUIRED_KEYS = ("app_key", "app_secret", "access_token")
 
     def _cfg(self):
-        return json.loads(self.shop.get("config_json") or "{}")
+        return dec_config(self.shop.get("config_json"))
 
     # ---------------- token 刷新框架 ----------------
     def refresh_token(self):

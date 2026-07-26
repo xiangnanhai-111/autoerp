@@ -28,6 +28,7 @@ x-amzn-RateLimit-Limit），耗尽后抛 retryable=True 的 AdapterError（Runti
 import gzip, hashlib, hmac, time, json, urllib.parse, requests
 from xml.sax.saxutils import escape as _xml_escape
 from .base import PlatformAdapter
+from ..vault import dec_config
 
 LWA_ENDPOINT = "https://api.amazon.com/auth/o2/token"
 SP_ENDPOINTS = {
@@ -205,7 +206,7 @@ class AmazonAdapter(PlatformAdapter):
                      "max_retries", "backoff_base", "product_type", "fba_skus")
 
     def _cfg(self):
-        return json.loads(self.shop.get("config_json") or "{}")
+        return dec_config(self.shop.get("config_json"))
 
     def _require_cfg(self):
         cfg = self._cfg()

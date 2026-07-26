@@ -6,6 +6,7 @@ import os, json, time, unittest
 
 os.environ["ERP_DB"] = "/tmp/erp_test_channels.db"
 os.environ["ERP_NO_SCHED"] = "1"
+os.environ.setdefault("ERP_ADMIN_PASS", "admin123")  # 测试用初始管理密码（走正式环境变量通道）
 if os.path.exists("/tmp/erp_test_channels.db"):
     os.remove("/tmp/erp_test_channels.db")
 
@@ -141,7 +142,8 @@ class TestChannels(unittest.TestCase):
         self.assertTrue(r["ok"])
         shop = q("SELECT * FROM shops WHERE code='SHP01'", one=True)
         self.assertEqual(shop["adapter"], "shopee")
-        cfg = json.loads(shop["config_json"])
+        from app.vault import dec_config
+        cfg = dec_config(shop["config_json"])
         self.assertEqual(cfg["partner_id"], "100001")
         self.assertEqual(r["selftest"]["label"], "已配置(未验证)")     # 凭证齐全
         # 异常分支：重复编码 / 未知平台 / 缺名称
@@ -303,7 +305,8 @@ class TestChannels(unittest.TestCase):
         self.assertTrue(r["ok"])
         self.assertEqual(sorted(r["changed"]), ["access_token", "app_key", "app_secret"])
         self.assertEqual(r["selftest"]["label"], "已配置(未验证)")     # 待配置 → 已配置
-        cfg = json.loads(q("SELECT config_json FROM shops WHERE id=?", (shop["id"],), one=True)["config_json"])
+        from app.vault import dec_config
+        cfg = dec_config(q("SELECT config_json FROM shops WHERE id=?", (shop["id"],), one=True)["config_json"])
         self.assertEqual(cfg["app_key"], "jk")
         # 异常分支：非法字段 / 空 body / 店铺不存在
         self.assertEqual(self.c.post(f"/api/channels/shops/{shop['id']}/credentials",

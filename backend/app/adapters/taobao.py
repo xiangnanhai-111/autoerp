@@ -9,6 +9,7 @@
 """
 import hashlib, time, json, requests
 from .base import PlatformAdapter
+from ..vault import dec_config
 
 GATEWAY = "https://eco.taobao.com/router/rest"
 
@@ -17,7 +18,7 @@ class TaobaoAdapter(PlatformAdapter):
     platform = "taobao"
 
     def _cfg(self):
-        return json.loads(self.shop.get("config_json") or "{}")
+        return dec_config(self.shop.get("config_json"))
 
     def _sign(self, params, secret):
         s = secret + "".join(f"{k}{params[k]}" for k in sorted(params)) + secret

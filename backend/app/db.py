@@ -87,8 +87,12 @@ def db():
 
 
 def init_db():
+    """建核心表。返回本次是否全新建库（migrations 据此决定 stamp 还是执行）。"""
     with db() as c:
+        fresh = not c.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='shops'").fetchone()
         c.executescript(SCHEMA)
+    return fresh
 
 
 def q(sql, args=(), one=False):

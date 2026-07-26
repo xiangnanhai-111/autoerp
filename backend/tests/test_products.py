@@ -5,6 +5,7 @@ import os, unittest
 
 os.environ["ERP_DB"] = "/tmp/erp_test_products.db"
 os.environ["ERP_NO_SCHED"] = "1"
+os.environ.setdefault("ERP_ADMIN_PASS", "admin123")  # 测试用初始管理密码（走正式环境变量通道）
 if os.path.exists("/tmp/erp_test_products.db"):
     os.remove("/tmp/erp_test_products.db")
 

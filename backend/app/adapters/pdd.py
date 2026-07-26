@@ -19,6 +19,7 @@
 """
 import hashlib, time, json, requests
 from .base import PlatformAdapter
+from ..vault import dec_config
 
 GATEWAY = "https://gw-api.pinduoduo.com/api/router"
 OAUTH_TOKEN_TYPE = "pdd.pop.auth.token.refresh"   # token 刷新也走 type 路由（无独立端点）
@@ -62,7 +63,7 @@ class PddAdapter(PlatformAdapter):
     REQUIRED_KEYS = ("client_id", "client_secret", "access_token")
 
     def _cfg(self):
-        return json.loads(self.shop.get("config_json") or "{}")
+        return dec_config(self.shop.get("config_json"))
 
     # ---------------- type 参数路由调用框架 ----------------
     def _call(self, api_type, **biz):

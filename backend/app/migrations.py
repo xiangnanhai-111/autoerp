@@ -1,0 +1,50 @@
+"""轻量数据库迁移（P1-3）：版本表 + 有序脚本，不引入 Alembic。
+
+约定：
+- 每条迁移 = (版本号, 说明, SQL 字符串或 callable(conn))，按版本号升序执行
+- 全新数据库：各模块 SCHEMA 即最新结构，直接「盖章」为已应用（stamp），不执行脚本
+- 存量数据库：逐条执行未应用的迁移，每条一个事务；失败即抛异常中止启动，绝不带伤运行
+- 执行时机：load_modules 内所有模块 DDL 之后、seed 之前（表全、数据旧，正是迁移点）
+
+新增字段/改结构：SCHEMA 里写最新版（服务全新库），这里追加一条迁移（服务存量库）。
+"""
+from .db import db, now
+
+
+def _mig_0002_encrypt_shop_configs(conn):
+    """存量 shops.config_json 明文 → vault 加密。"""
+    from .vault import enc_config, is_encrypted
+    rows = conn.execute("SELECT id, config_json FROM shops").fetchall()
+    for r in rows:
+        if r["config_json"] and not is_encrypted(r["config_json"]):
+            conn.execute("UPDATE shops SET config_json=? WHERE id=?",
+                         (enc_config(r["config_json"]), r["id"]))
+
+
+MIGRATIONS = [
+    ("0001", "rbac_users 增加 must_change_pw 列（首启强制改密）",
+     "ALTER TABLE rbac_users ADD COLUMN must_change_pw INTEGER DEFAULT 0"),
+    ("0002", "shops.config_json 存量明文密钥加密", _mig_0002_encrypt_shop_configs),
+]
+
+
+def run_migrations(stamp_only=False):
+    """返回本次实际执行的迁移版本列表。"""
+    with db() as c:
+        c.execute("CREATE TABLE IF NOT EXISTS schema_migrations("
+                  "version TEXT PRIMARY KEY, name TEXT, applied_at REAL)")
+        applied = {r["version"] for r in c.execute("SELECT version FROM schema_migrations")}
+    ran = []
+    for ver, name, script in MIGRATIONS:
+        if ver in applied:
+            continue
+        with db() as c:  # 每条迁移独立事务，失败自动回滚并向上抛出
+            if not stamp_only:
+                if callable(script):
+                    script(c)
+                else:
+                    c.executescript(script)
+                ran.append(ver)
+            c.execute("INSERT INTO schema_migrations(version,name,applied_at) VALUES(?,?,?)",
+                      (ver, name, now()))
+    return ran

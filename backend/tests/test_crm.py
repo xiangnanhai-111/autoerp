@@ -6,6 +6,7 @@ from unittest import mock
 
 os.environ["ERP_DB"] = "/tmp/erp_test_crm.db"
 os.environ["ERP_NO_SCHED"] = "1"
+os.environ.setdefault("ERP_ADMIN_PASS", "admin123")  # 测试用初始管理密码（走正式环境变量通道）
 for _f in ("/tmp/erp_test_crm.db", "/tmp/erp_test_crm.db-wal", "/tmp/erp_test_crm.db-shm"):
     if os.path.exists(_f):
         os.remove(_f)

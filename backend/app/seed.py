@@ -1,6 +1,7 @@
 """初始化演示数据：仓库、商品、店铺、供应商、默认规则。幂等：已有数据则跳过。"""
 import json
 from .db import q, x, log_event
+from .vault import enc_config
 
 PRODUCTS = [
     ("SKU-T001", "纯棉基础款T恤 白色", "服饰", 18.0, 49.9),
@@ -41,7 +42,7 @@ def seed():
         x("INSERT INTO stocks(product_id,warehouse_id,qty) VALUES(?,2,?)", (pid, 200))
     for code, name, platform, cfg in SHOPS:
         x("INSERT INTO shops(code,name,platform,adapter,config_json) VALUES(?,?,?,'mock',?)",
-          (code, name, platform, json.dumps(cfg)))
+          (code, name, platform, enc_config(cfg)))
     for rtype, name, params in RULES:
         x("INSERT INTO rules(rtype,name,params_json) VALUES(?,?,?)", (rtype, name, json.dumps(params, ensure_ascii=False)))
     log_event("system", "演示数据初始化完成：2 仓 / 8 SKU / 5 店铺 / 4 组规则")

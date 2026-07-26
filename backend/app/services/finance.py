@@ -31,7 +31,8 @@ def pull_and_reconcile():
         omap = {o["platform_no"]: o for o in orders}
         ad_share = bill_data.get("ad_fee", 0) / max(len(bill_data["lines"]), 1)
         import json as _json
-        cr = _json.loads(shop.get("config_json") or "{}").get("commission_rate", 0.05)
+        from ..vault import dec_config as _dec
+        cr = _dec(shop.get("config_json")).get("commission_rate", 0.05)
         for line in bill_data["lines"]:
             lid = x("INSERT INTO bill_lines(bill_id,platform_no,amount,commission,fee) VALUES(?,?,?,?,?)",
                     (bill, line["platform_no"], line["amount"], line["commission"], line["fee"]))

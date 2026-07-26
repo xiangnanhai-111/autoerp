@@ -7,6 +7,7 @@ import os, glob, math, unittest
 
 os.environ["ERP_DB"] = "/tmp/erp_test_fx.db"
 os.environ["ERP_NO_SCHED"] = "1"
+os.environ.setdefault("ERP_ADMIN_PASS", "admin123")  # 测试用初始管理密码（走正式环境变量通道）
 for _f in glob.glob("/tmp/erp_test_fx.db*"):  # 连同 -wal/-shm 一并清理，防止上次中断残留
     os.remove(_f)
 
@@ -323,8 +324,8 @@ class TestFx(unittest.TestCase):
         JOB 重复运行幂等（不二次折算）。"""
         shop = q("SELECT * FROM shops WHERE code='AMZ01'", one=True)
         self.assertIsNotNone(shop)
-        import json as _j
-        self.assertEqual(_j.loads(shop["config_json"]).get("currency"), "USD",
+        from app.vault import dec_config
+        self.assertEqual(dec_config(shop["config_json"]).get("currency"), "USD",
                          "seed 必须为 AMZ01 标记 USD 结算")
         self.c.post("/api/fx/rates/set", json={"pair": "USD/CNY", "rate": 7.0})
         oid = x("""INSERT INTO orders(shop_id,platform_no,buyer,amount,status,created_at,fee,profit)
