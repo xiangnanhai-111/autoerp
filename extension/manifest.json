@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "AutoERP 通道B · 卖家后台数据摆渡",
+  "version": "1.0.0",
+  "description": "拦截卖家后台已渲染数据的接口响应，一键送入你自己的 AutoERP。只读，不自动点击，不后台抓取。",
+  "permissions": ["storage", "activeTab", "scripting"],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*",
+    "https://seller.ozon.ru/*",
+    "https://sellercentral.amazon.com/*",
+    "https://sellercentral-europe.amazon.com/*",
+    "https://seller.tiktokglobalshop.com/*",
+    "https://seller-us.tiktok.com/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://seller.ozon.ru/*",
+        "https://sellercentral.amazon.com/*",
+        "https://sellercentral-europe.amazon.com/*",
+        "https://seller.tiktokglobalshop.com/*",
+        "https://seller-us.tiktok.com/*"
+      ],
+      "js": ["inject.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://seller.ozon.ru/*",
+        "https://sellercentral.amazon.com/*",
+        "https://sellercentral-europe.amazon.com/*",
+        "https://seller.tiktokglobalshop.com/*",
+        "https://seller-us.tiktok.com/*"
+      ],
+      "js": ["bridge.js"],
+      "run_at": "document_start",
+      "world": "ISOLATED"
+    }
+  ],
+  "action": { "default_popup": "popup.html", "default_title": "AutoERP 通道B" }
+}

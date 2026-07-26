@@ -23,17 +23,20 @@ def _shop_fail(shop, stage, e):
         log_event("error", f"店铺[{shop['code']}]{stage}失败：{str(e)[:120]}")
 
 
-def pull_shop_orders(shop):
-    """单店抓单入库（幂等）+ 取消处理。供 pull_orders 轮询与文件摆渡等按店触发共用。"""
-    ad = get_adapter(shop)
-    try:
-        new_orders = ad.fetch_new_orders()
-        cancels = ad.fetch_cancellations()
-    except NotImplementedError:
-        return 0
-    except Exception as e:  # 缺凭证/平台故障/限流耗尽：跳过该店，其余店铺继续
-        _shop_fail(shop, "抓单", e)
-        return 0
+def pull_shop_orders(shop, orders=None, cancels=None):
+    """单店抓单入库（幂等）+ 取消处理。orders/cancels 传入时直接投喂
+    （浏览器插件 ingest 等推送式通道），否则走适配器拉取（轮询/文件摆渡）。"""
+    if orders is None:
+        ad = get_adapter(shop)
+        try:
+            orders = ad.fetch_new_orders()
+            cancels = ad.fetch_cancellations()
+        except NotImplementedError:
+            return 0
+        except Exception as e:  # 缺凭证/平台故障/限流耗尽：跳过该店，其余店铺继续
+            _shop_fail(shop, "抓单", e)
+            return 0
+    new_orders, cancels = orders, (cancels or [])
     created = 0
     for o in new_orders:
         if q("SELECT id FROM orders WHERE platform_no=?", (o["platform_no"],), one=True):

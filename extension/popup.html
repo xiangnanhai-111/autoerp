@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<style>
+  body { font: 13px/1.6 system-ui, "Microsoft YaHei", sans-serif; width: 360px; margin: 0; padding: 12px; color: #1E2761; }
+  h3 { margin: 0 0 8px; font-size: 15px; }
+  .row { display: flex; gap: 6px; margin: 6px 0; align-items: center; }
+  input { flex: 1; padding: 5px 8px; border: 1px solid #D5DEF0; border-radius: 6px; font-size: 12px; }
+  button { padding: 5px 10px; border: 0; border-radius: 6px; background: #EDF1FB; cursor: pointer; }
+  button.mint { background: #02C39A; color: #fff; }
+  .muted { color: #8A94B8; font-size: 12px; }
+  .ok { color: #02C39A; } .err { color: #E5484D; }
+  .cap { background: #F6F8FE; border-radius: 8px; padding: 8px; margin: 6px 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  td, th { padding: 3px 4px; border-bottom: 1px solid #EDF1FB; text-align: left; }
+  code { background: #EDF1FB; padding: 1px 4px; border-radius: 4px; }
+</style>
+</head>
+<body>
+  <h3>🧲 AutoERP 通道B</h3>
+  <div class="row"><input id="erp-url" placeholder="ERP 地址 http://127.0.0.1:8000">
+    <input id="erp-token" placeholder="接入令牌" type="password" style="max-width:110px"></div>
+  <div class="row">
+    <label><input type="checkbox" id="auto-send" checked> 捕获后自动发送</label>
+    <button id="save">保存配置</button><span id="save-msg" class="muted"></span></div>
+  <hr style="border:0;border-top:1px solid #EDF1FB">
+  <div id="captures"><div class="muted">打开卖家后台的订单列表页，插件会自动捕获接口数据。</div></div>
+  <hr style="border:0;border-top:1px solid #EDF1FB">
+  <h3>📮 单号回填</h3>
+  <div class="muted">从 ERP 拉取待回传运单号 → 在平台后台点中运单输入框 → 点「填入」。插件只填不提交。</div>
+  <div class="row"><button id="load-ship" class="mint">拉取待回填运单</button></div>
+  <div id="shipments"></div>
+  <script src="popup.js"></script>
+</body>
+</html>
