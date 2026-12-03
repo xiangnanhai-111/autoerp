@@ -92,5 +92,9 @@ def create_app(start_scheduler=True):
         return send_from_directory(STATIC_DIR, "index.html")
 
     if start_scheduler and os.environ.get("ERP_NO_SCHED") != "1":
-        scheduler.start()
+        # 调度器只是后台自动化；它起不来绝不能连带 Web 服务一起挂（桌面图标双击即用场景）
+        try:
+            scheduler.start()
+        except Exception:
+            app.logger.exception("调度器启动失败，服务继续运行（自动化任务暂不可用）")
     return app

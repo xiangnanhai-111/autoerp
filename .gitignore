@@ -12,3 +12,7 @@ diagnostics/
 *.log
 .DS_Store
 .workbuddy/
+# 打包产物与运行日志（由 tools/build_exe.py 生成，不入库）
+build/
+logs/
+*.exe

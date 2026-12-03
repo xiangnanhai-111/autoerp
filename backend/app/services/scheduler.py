@@ -54,7 +54,11 @@ def start():
     register_jobs()
     for name, interval, fn in JOBS:
         threading.Thread(target=_loop, args=(name, interval, fn), daemon=True).start()
-    log_event("system", f"自动化调度器启动（{len(JOBS)} 个任务）")
+    # 记账失败不能连带任务线程不启动：线程已经起来了，这里只是写一条启动日志
+    try:
+        log_event("system", f"自动化调度器启动（{len(JOBS)} 个任务）")
+    except Exception:
+        traceback.print_exc(limit=1)
 
 
 def pause(flag=True):

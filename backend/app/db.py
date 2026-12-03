@@ -66,11 +66,31 @@ CREATE INDEX IF NOT EXISTS idx_bill_lines_bill ON bill_lines(bill_id);
 
 
 def _connect():
+    """每次调用建独立连接。注意：journal_mode 不在这里设（见 _ensure_wal）。"""
     conn = sqlite3.connect(DB_PATH, timeout=15, check_same_thread=False)
     conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA journal_mode=WAL")
+    # busy_timeout 必须先设：它决定后续语句等锁的上限。
+    # 缺了它，并发下任何一次抢锁失败都会立刻抛错，且 SQLite 会把抢锁失败
+    # 报成 "attempt to write a readonly database"，极易误判成文件权限问题。
     conn.execute("PRAGMA busy_timeout=15000")
     return conn
+
+
+def _ensure_wal():
+    """把库切成 WAL —— 只在初始化时做一次。
+
+    journal_mode 是**数据库持久属性**，切过之后每个新连接自动就是 WAL，无需逐连接重设。
+    早期实现每条连接都执行 PRAGMA journal_mode=WAL：调度器一次拉起十几个线程时，
+    它们会同时抢模式切换锁；抢输的那条连接 pager 残留状态，之后同一连接上的写操作
+    统一报 "attempt to write a readonly database" —— 这才是启动期只读报错的真正原因。
+    """
+    try:
+        c = sqlite3.connect(DB_PATH, timeout=15)
+        c.execute("PRAGMA busy_timeout=15000")
+        c.execute("PRAGMA journal_mode=WAL")
+        c.close()
+    except sqlite3.OperationalError:
+        pass  # 已有别的进程持有写锁：库多半已是 WAL，沿用当前模式即可
 
 
 @contextmanager
@@ -88,6 +108,7 @@ def db():
 
 def init_db():
     """建核心表。返回本次是否全新建库（migrations 据此决定 stamp 还是执行）。"""
+    _ensure_wal()  # 单线程时机切一次，之后所有连接自动继承 WAL
     with db() as c:
         fresh = not c.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name='shops'").fetchone()
@@ -95,29 +116,60 @@ def init_db():
     return fresh
 
 
+def _retry(fn, attempts=4, base_delay=0.02):
+    """对 SQLite 的瞬时只读/锁冲突做有限重试。
+
+    背景：本项目每次读写都新建连接（不做连接池）。调度器一次拉起 25 个后台任务，
+    连接频繁开闭；在 Windows + WAL 下偶发 SQLITE_READONLY（"attempt to write a
+    readonly database"），实际并未落盘、事务已回滚，属可安全重放的瞬时故障。
+    只对 READONLY / LOCKED 重试，其他错误立即抛出，避免掩盖真实问题。
+    """
+    last = None
+    for i in range(attempts):
+        try:
+            return fn()
+        except sqlite3.OperationalError as e:
+            msg = str(e).lower()
+            if "readonly" not in msg and "locked" not in msg and "busy" not in msg:
+                raise
+            last = e
+            time.sleep(base_delay * (2 ** i))
+    raise last
+
+
 def q(sql, args=(), one=False):
-    with db() as c:
-        rows = [dict(r) for r in c.execute(sql, args).fetchall()]
+    def _do():
+        with db() as c:
+            return [dict(r) for r in c.execute(sql, args).fetchall()]
+
+    rows = _retry(_do)
     return (rows[0] if rows else None) if one else rows
 
 
 def x(sql, args=()):
     """执行写操作，返回 lastrowid"""
-    with _lock, db() as c:
-        cur = c.execute(sql, args)
-        return cur.lastrowid
+    def _do():
+        with _lock, db() as c:
+            return c.execute(sql, args).lastrowid
+
+    return _retry(_do)
 
 
 def xr(sql, args=()):
     """执行写操作，返回影响行数（用于原子认领/条件状态迁移，防并发重复处理）"""
-    with _lock, db() as c:
-        cur = c.execute(sql, args)
-        return cur.rowcount
+    def _do():
+        with _lock, db() as c:
+            return c.execute(sql, args).rowcount
+
+    return _retry(_do)
 
 
 def xmany(sql, seq):
-    with _lock, db() as c:
-        c.executemany(sql, seq)
+    def _do():
+        with _lock, db() as c:
+            c.executemany(sql, seq)
+
+    _retry(_do)
 
 
 def now():
@@ -135,6 +187,15 @@ def set_setting(key, value):
 
 
 def log_event(kind, message):
-    x("INSERT INTO events(ts,kind,message) VALUES(?,?,?)", (now(), kind, message))
-    # 只保留最近 500 条
-    x("DELETE FROM events WHERE id NOT IN (SELECT id FROM events ORDER BY id DESC LIMIT 500)")
+    """写一条系统事件，并滚动裁剪到最近 500 条。
+
+    合并到同一个连接里做：log_event 是调度任务里调用最频繁的写操作，
+    拆成两次 x() 会让连接开闭次数翻倍，正是并发只读报错的高发点。
+    """
+    def _do():
+        with _lock, db() as c:
+            c.execute("INSERT INTO events(ts,kind,message) VALUES(?,?,?)", (now(), kind, message))
+            c.execute("DELETE FROM events WHERE id NOT IN "
+                      "(SELECT id FROM events ORDER BY id DESC LIMIT 500)")
+
+    _retry(_do)
