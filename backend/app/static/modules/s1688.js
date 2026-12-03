@@ -162,6 +162,37 @@ async function s1688WhTab() {
   return qcPanel + stock + logs;
 }
 
+/* ---------------- tab4：1688 开放平台接入 ---------------- */
+async function s1688ApiTab() {
+  const c = await api("/s1688/credentials");
+  const cred = c.credentials || {};
+  const row = (k, hint) => `<tr><th>${k}</th>
+    <td>${esc(cred[k] || "未配置")}${hint ? ` <span class="muted">${hint}</span>` : ""}</td></tr>`;
+  return `<div class="panel">
+    <div class="row"><h3>1688 开放平台接入</h3>
+      <span class="pill">${c.mock ? "mock 模式（未接入真实 API）" : "✅ 真实 API 已启用"}</span>
+      <span class="spacer"></span>
+      <button class="btn sm ghost" onclick="s1688_setCred()">配置应用凭证</button>
+      <button class="btn sm ghost" onclick="s1688_oauth()">① 生成授权链接</button>
+      <button class="btn sm mint" onclick="s1688_token()">② 用 code 换令牌</button>
+      <button class="btn sm red" onclick="s1688_clearCred()">清空</button></div>
+    <table>
+      ${row("app_key", "自研应用 appKey")}
+      ${row("app_secret", "仅脱敏显示")}
+      ${row("access_token", c.token_ready ? "已授权" : "尚未授权买家账号")}
+      ${row("redirect_uri", "须与开放平台登记一致")}
+    </table>
+    <div class="muted" style="margin-top:8px">
+      接入步骤：① 到 open.1688.com 建「自研应用」拿 appKey/appSecret 并填入 →
+      ② 生成授权链接，浏览器登录 1688 同意授权，回调地址会带 code →
+      ③ 粘贴 code 换令牌。access_token 约 10 小时过期，系统自动用 refresh_token 续期并加密回写。<br>
+      密钥走 vault 加密存储，本页只显示脱敏值，任何接口都不回显明文。
+    </div>
+    <div class="panel" style="margin-top:8px"><b>采购支付说明</b>
+      <div class="muted" style="white-space:pre-wrap;margin-top:6px">${esc(c.pay_note || "")}</div></div>
+  </div>`;
+}
+
 /* ---------------- 页面注册 ---------------- */
 registerPage("s1688", "1688货源", "🧧", async () => {
   const tab = state.tab || "bind";
@@ -172,10 +203,12 @@ registerPage("s1688", "1688货源", "🧧", async () => {
     <div class="card"><div class="v">${s.wh_pending + s.wh_passed}</div><div class="t">中转仓库存（待检 ${s.wh_pending} / 合格 ${s.wh_passed}）</div></div>
     <div class="card"><div class="v ${s.alerts_open ? "red" : "mint"}">${s.alerts_open}</div><div class="t">断货/涨价预警（dropship 店铺 ${s.dropship_shops} 家${s.mock ? " · mock" : ""}）</div></div>
   </div>`;
-  const tabs = [["bind", "🔗 货源绑定/比价"], ["board", "🚚 采购流转看板"], ["wh", "🏬 中转仓库存"]];
+  const tabs = [["bind", "🔗 货源绑定/比价"], ["board", "🚚 采购流转看板"],
+                ["wh", "🏬 中转仓库存"], ["api", "🔑 1688接入"]];
   let body;
   if (tab === "board") body = await s1688BoardTab(s);
   else if (tab === "wh") body = await s1688WhTab();
+  else if (tab === "api") body = await s1688ApiTab();
   else body = await s1688LinkTab();
   return `<div class="topbar"><div><h1>1688货源 · 无货源链路</h1>
       <div class="sub">货源绑定/比价 → 自动代采下单 → 国内段跟踪 → 中转仓质检 → 国际发货标记</div></div></div>
@@ -254,4 +287,35 @@ window.s1688_cfg = async (curLimit, curPct) => {
   const p = prompt("涨价预警百分比（1~100）", String(curPct));
   if (p === null) return;
   await s1688Act("/s1688/config", { auto_order_limit: +v, price_up_warn_pct: +p });
+};
+
+/* ---------------- 1688 接入动作 ---------------- */
+window.s1688_setCred = async () => {
+  const k = prompt("appKey（open.1688.com 自研应用）");
+  if (!k || !k.trim()) return;
+  const s = prompt("appSecret");
+  if (!s || !s.trim()) return;
+  const redirect = prompt("回调地址 redirect_uri（须与开放平台登记完全一致）",
+    "https://your-domain.com/oauth/1688");
+  await s1688Act("/s1688/credentials", {
+    app_key: k.trim(), app_secret: s.trim(), redirect_uri: (redirect || "").trim(),
+  });
+};
+window.s1688_oauth = async () => {
+  const r = await api("/s1688/credentials/oauth_url");
+  if (!r.ok) return alert(r.msg || "生成失败");
+  prompt("复制该链接到浏览器打开并登录 1688 授权；回调地址会带上 code 参数：", r.url);
+};
+window.s1688_token = async () => {
+  const code = prompt("粘贴回调地址里的 code");
+  if (!code || !code.trim()) return;
+  const r = await api("/s1688/credentials/token",
+    { method: "POST", body: { code: code.trim() } });
+  if (!r.ok) return alert(r.msg || "换取令牌失败");
+  alert("授权成功，已切换到真实 1688 API（access_token 过期会自动续期）");
+  route();
+};
+window.s1688_clearCred = async () => {
+  if (!confirm("清空 1688 凭证？清空后回到 mock 模式，采购/铺货都用模拟数据。")) return;
+  await s1688Act("/s1688/credentials", { clear: true });
 };

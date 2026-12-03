@@ -14,7 +14,9 @@
 import json, time, random, zlib
 from flask import Blueprint, request, jsonify
 from ..db import q, x, xr, now, log_event, get_setting, set_setting
-from ..adapters.ali1688 import Ali1688Client, PAY_NOTE
+from ..services.ali1688 import (PAY_NOTE, authorize_url, exchange_token, build_client,
+                                clear_credentials, load_credentials, masked_credentials,
+                                save_credentials, store_token_token)
 from ..vault import dec_config, enc_config
 
 MODULE = {"key": "s1688", "label": "1688货源", "icon": "🧧", "order": 22}
@@ -78,9 +80,14 @@ def _config():
             "mock_flux": bool(cfg.get("mock_flux", True))}
 
 
+def _load_creds():
+    """1688 凭证（解密与容错由 services.ali1688 统一处理）。"""
+    return load_credentials()
+
+
 def _client():
-    """1688 客户端：凭证存 settings（s1688_credentials），缺省走 mock 模拟全链路。"""
-    return Ali1688Client(get_setting("s1688_credentials", {}) or {})
+    """1688 客户端：凭证缺省走 mock 模拟全链路；令牌自动刷新后加密回写，跨请求复用。"""
+    return build_client()
 
 
 def _dropship_shop_ids():
@@ -681,6 +688,86 @@ def config_set():
     log_event("s1688", f"1688配置更新：自动下单阈值 ¥{cfg['auto_order_limit']:.0f}，"
                        f"涨价预警 {cfg['price_up_warn_pct']}%，自动扫描{'开' if cfg['auto_scan'] else '关'}")
     return jsonify(ok=True, **cfg)
+
+
+# ================================================================ 1688 开放平台凭据
+
+CRED_FIELDS = ("app_key", "app_secret", "access_token", "refresh_token", "redirect_uri")
+
+
+@bp.get("/credentials")
+def cred_get():
+    """1688 接入状态：密钥一律脱敏（前2+***+后2），永不返回明文。"""
+    cfg = load_credentials()
+    return jsonify(ok=True,
+                   mock=build_client().is_mock,
+                   configured=bool(cfg.get("app_key") and cfg.get("app_secret")),
+                   token_ready=bool(cfg.get("access_token")),
+                   credentials=masked_credentials(),
+                   pay_note=PAY_NOTE)
+
+
+@bp.post("/credentials")
+def cred_set():
+    """保存自研应用凭证（app_key / app_secret）。
+
+    约定：某字段传空字符串 = 清空该字段；clear=true = 全部清空回到 mock。
+    access_token/refresh_token 请走 /credentials/token 用授权码换取，不手工填写。
+    """
+    d = request.get_json(force=True) or {}
+    if d.get("clear"):
+        clear_credentials()
+        log_event("s1688", "1688 凭证已清空，回到 mock 模式")
+        return jsonify(ok=True, mock=True, msg="已清空")
+    cfg = load_credentials()
+    for k in CRED_FIELDS:
+        if k in d:
+            v = str(d.get(k) or "").strip()
+            if v:
+                cfg[k] = v
+            else:
+                cfg.pop(k, None)
+    if not cfg.get("app_key") or not cfg.get("app_secret"):
+        return jsonify(ok=False, msg="app_key 与 app_secret 必填（缺一不可，缺失则保持 mock）"), 400
+    save_credentials(cfg)
+    log_event("s1688", "1688 应用凭证已更新（vault 加密存储）")
+    return jsonify(ok=True, configured=True, mock=build_client().is_mock,
+                   token_ready=bool(cfg.get("access_token")))
+
+
+@bp.get("/credentials/oauth_url")
+def cred_oauth_url():
+    """生成买家账号授权链接。redirect_uri 必须与开放平台应用里登记的回调地址完全一致。"""
+    cfg = load_credentials()
+    if not cfg.get("app_key"):
+        return jsonify(ok=False, msg="请先配置 app_key"), 400
+    redirect = (request.args.get("redirect_uri") or cfg.get("redirect_uri") or "").strip()
+    if not redirect:
+        return jsonify(ok=False, msg="缺少 redirect_uri（须与应用登记的回调地址一致）"), 400
+    return jsonify(ok=True, url=authorize_url(cfg["app_key"], redirect),
+                   hint="浏览器打开该链接登录 1688 授权，回调地址会带 code 参数，"
+                        "再 POST /api/s1688/credentials/token 换取令牌")
+
+
+@bp.post("/credentials/token")
+def cred_token():
+    """授权码换令牌：body {code, redirect_uri}。成功后即脱离 mock，走真实 1688 API。"""
+    d = request.get_json(force=True) or {}
+    code = str(d.get("code") or "").strip()
+    if not code:
+        return jsonify(ok=False, msg="授权码 code 必填"), 400
+    cfg = load_credentials()
+    if not (cfg.get("app_key") and cfg.get("app_secret")):
+        return jsonify(ok=False, msg="请先配置 app_key / app_secret"), 400
+    redirect = str(d.get("redirect_uri") or cfg.get("redirect_uri") or "").strip()
+    try:
+        tok = exchange_token(cfg["app_key"], cfg["app_secret"], code, redirect)
+    except Exception as e:
+        return jsonify(ok=False, msg=f"换取令牌失败：{type(e).__name__}: {e}"), 400
+    store_token_token(tok, extra={"redirect_uri": redirect})
+    log_event("s1688", "1688 授权完成，已切换到真实 API 模式")
+    return jsonify(ok=True, mock=False, expires_in=tok.get("expires_in"),
+                   owner=tok.get("resource_owner"))
 
 
 # ================================================================ 演示数据

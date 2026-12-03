@@ -17,6 +17,7 @@ from flask import Blueprint, request, jsonify
 
 from ..db import q, x, xr, now, log_event
 from ..adapters import get_adapter, REGISTRY
+from ..services.ali1688 import build_client as build_ali1688
 
 MODULE = {"key": "listing_publish", "label": "多平台铺货", "icon": "🚀", "order": 24}
 
@@ -44,6 +45,12 @@ bp = Blueprint("m_listing_publish", __name__, url_prefix="/api/publish")
 
 TERMINAL = ("PUBLISHED", "FAILED")
 NEXT_STATUS = {"PENDING": "SUBMITTED", "SUBMITTED": "PUBLISHED"}
+
+# 支持铺货的境外平台（与适配器 REGISTRY 键一致）
+SUPPORTED = ("amazon", "ozon", "tiktok", "shopee")
+PLATFORM_LABEL = {"amazon": "Amazon", "ozon": "Ozon（俄罗斯）",
+                  "tiktok": "TikTok Shop", "shopee": "Shopee"}
+ASYNC_PLATFORMS = ("amazon", "ozon")
 
 
 def _fmt(ts):
@@ -124,8 +131,9 @@ def _run_task(task):
                              f"sku={plist.get('sku')} status={status}")
         return status
     except NotImplementedError as e:
-        # 平台未实现铺货（国内骨架等）：标失败但不算故障，交人工处理
-        return _fail(task, f"该平台不支持铺货: {e}")
+        # 项目既有约定：适配器用 NotImplementedError 表示「缺凭证」和「未实现铺货」两类可跳过情形。
+        # 这里直接透传适配器原文，避免把「没配凭证」误报成「平台不支持铺货」误导排障。
+        return _fail(task, str(e) or "该平台未实现铺货")
     except Exception as e:
         # 适配器异常（网络/签名/业务拒绝）统一落 error，交重试/告警
         return _fail(task, f"{type(e).__name__}: {e}")
@@ -190,6 +198,131 @@ def poll_submitted():
 JOBS = [("铺货状态轮询", 60, poll_submitted)]  # 调度器约定：(name, interval_sec, fn)
 
 
+# ---------------------------------------------------------------- 批次创建（共用）
+def _create_and_run(product_id, name, listing, shop_ids):
+    """建批次 + 按店铺平台生成子任务 + 立即执行。
+
+    返回 (payload, err)：err 非空表示无法建批次（无可用店铺等），payload 含
+    batch_id / targets / missing_category / result。本地商品和 1688 直铺共用本函数，
+    保证两条入口的状态机、幂等认领、类目缺失校验行为完全一致。
+    """
+    shops = q(f"SELECT * FROM shops WHERE id IN ({','.join('?' * len(shop_ids))})", shop_ids)
+    targets = [s for s in shops if s["adapter"] in SUPPORTED]
+    if not targets:
+        return None, "所选店铺均非支持的铺货平台（amazon/ozon/tiktok/shopee）"
+
+    bid = x("""INSERT INTO publish_batches(product_id,name,shop_ids,listing_json,status,
+               created_at,operator) VALUES(?,?,?,?,?,?,?)""",
+            (product_id, str(name or listing.get("name") or ""),
+             json.dumps([s["id"] for s in targets]),
+             json.dumps(listing, ensure_ascii=False), "PENDING", now(), "admin"))
+    for s in targets:
+        x("""INSERT OR IGNORE INTO publish_tasks(batch_id,shop_id,platform,status,created_at,updated_at)
+             VALUES(?,?,?,?,?,?)""", (bid, s["id"], s["adapter"], "PENDING", now(), now()))
+    # 类目缺失只提示不阻断（batch 内各平台独立子任务，缺类目的那家会后置失败，可单独补映射重试）
+    cmap = listing.get("_category_map") or {}
+    missing = [s["adapter"] for s in targets
+               if not cmap.get(s["adapter"]) and not listing.get("category_id")]
+    return {"batch_id": bid, "targets": [s["adapter"] for s in targets],
+            "missing_category": missing, "result": run_batch(bid)}, None
+
+
+# ---------------------------------------------------------------- 1688 货源直铺
+def _detail_public(detail):
+    """1688 详情裁剪成前端展示用（不返回整段详情 HTML）。"""
+    return {"offer_id": detail.get("offerId"), "subject": detail.get("subject"),
+            "supplier": detail.get("supplier"), "price": detail.get("price"),
+            "moq": detail.get("moq"), "stock": detail.get("stock"),
+            "images": detail.get("images") or [],
+            "detail_images": detail.get("detail_images") or [],
+            "attributes": detail.get("attributes") or {},
+            "skus": detail.get("skus") or [],
+            "mock": bool(detail.get("mock"))}
+
+
+def _missing_fields(listing):
+    """铺货前置检查：缺什么就直接告诉调用方，不做「悄悄发布失败」。"""
+    miss = []
+    if not listing.get("images"):
+        miss.append("images：无主图，平台无法发布")
+    if not (listing.get("_category_map") or listing.get("category_id")):
+        miss.append("category_map：各平台类目 ID 必填（{amazon/ozon/tiktok/shopee: 类目ID}）")
+    if not listing.get("price"):
+        miss.append("price：售价为 0，请设 markup 或直接给 price")
+    return miss
+
+
+def _ensure_product(offer_id, listing):
+    """把 1688 货源落成本地商品（幂等：SKU 默认 1688-{offer_id}）。
+    已存在时只同步成本/售价，不覆盖名称（避免冲掉人工润色过的标题）。"""
+    sku = listing["sku"]
+    cost = float((listing.get("_source") or {}).get("cost") or 0)
+    p = q("SELECT id FROM products WHERE sku=?", (sku,), one=True)
+    if p:
+        x("UPDATE products SET cost=?, price=? WHERE id=?", (cost, listing["price"], p["id"]))
+        return p["id"]
+    return x("""INSERT INTO products(sku,name,category,cost,price,weight) VALUES(?,?,?,?,?,?)""",
+             (sku, listing["name"], str(listing.get("category_id") or ""),
+              cost, listing["price"], listing.get("weight") or 0.3))
+
+
+@bp.post("/preview-1688")
+def preview_1688():
+    """预览：1688 货源 → 统一 listing（不发布、不落库），用于先看图片/定价/类目缺口。
+    body: {offer_id, listing: {markup/price/currency/category_map/images/...}}"""
+    d = request.get_json(force=True) or {}
+    offer_id = str(d.get("offer_id") or "").strip()
+    if not offer_id:
+        return jsonify(ok=False, msg="offer_id 必填"), 400
+    try:
+        listing, detail = build_ali1688().to_listing(offer_id, d.get("listing") or {})
+    except ValueError as e:
+        return jsonify(ok=False, msg=str(e)), 400
+    except Exception as e:
+        return jsonify(ok=False, msg=f"拉取 1688 详情失败：{type(e).__name__}: {e}"), 502
+    return jsonify(ok=True, listing=listing, source=_detail_public(detail),
+                   missing=_missing_fields(listing))
+
+
+@bp.post("/from-1688")
+def publish_from_1688():
+    """1688 货源一键多平台铺货：拉详情 → 转 listing → 落本地商品 → 建批次 → 发布。
+
+    body: {
+      offer_id: "6688001",          # 必填，1688 商品 ID（详情页 URL 里的数字）
+      shop_ids: [1, 2],             # 必填，目标店铺；平台由店铺 adapter 决定
+      listing: {markup, price, currency, category_map, images, name, description, ...},
+      import_product: true          # 默认 true：同步落 products 表（幂等）
+    }
+    """
+    d = request.get_json(force=True) or {}
+    offer_id = str(d.get("offer_id") or "").strip()
+    shop_ids = d.get("shop_ids") or []
+    if not offer_id:
+        return jsonify(ok=False, msg="offer_id 必填"), 400
+    if not isinstance(shop_ids, list) or not shop_ids:
+        return jsonify(ok=False, msg="shop_ids 必填且为非空数组"), 400
+    overrides = d.get("listing") or {}
+    try:
+        listing, detail = build_ali1688().to_listing(offer_id, overrides)
+    except ValueError as e:
+        return jsonify(ok=False, msg=str(e)), 400
+    except Exception as e:
+        return jsonify(ok=False, msg=f"拉取 1688 详情失败：{type(e).__name__}: {e}"), 502
+    if not listing.get("images"):
+        return jsonify(ok=False, msg="1688 商品无主图，无法发布（可用 listing.images 手动提供）"), 400
+
+    pid = _ensure_product(offer_id, listing) if d.get("import_product", True) else 0
+    payload, err = _create_and_run(pid, str(d.get("name") or listing["name"]), listing, shop_ids)
+    if err:
+        return jsonify(ok=False, msg=err), 400
+    log_event("publish", f"1688 货源 #{offer_id} 铺货批次#{payload['batch_id']} "
+                         f"目标 {payload['targets']}（{'mock' if detail.get('mock') else 'real'}）")
+    return jsonify(ok=True, offer_id=offer_id, product_id=pid,
+                   source=_detail_public(detail), listing=listing,
+                   missing=_missing_fields(listing), **payload)
+
+
 # ---------------------------------------------------------------- API 路由
 @bp.post("/batch")
 def create_batch():
@@ -208,26 +341,10 @@ def create_batch():
     if not listing["images"]:
         return jsonify(ok=False, msg="缺少图片：请在 listing.images 提供平台可访问的图片 URL"), 400
 
-    supported = ("amazon", "ozon", "tiktok", "shopee")
-    shops = q(f"SELECT * FROM shops WHERE id IN ({','.join('?' * len(shop_ids))})", shop_ids)
-    targets = [s for s in shops if s["adapter"] in supported]
-    if not targets:
-        return jsonify(ok=False, msg="所选店铺均非支持的铺货平台（amazon/ozon/tiktok/shopee）"), 400
-
-    bid = x("""INSERT INTO publish_batches(product_id,name,shop_ids,listing_json,status,created_at,operator)
-               VALUES(?,?,?,?,?,?,?)""",
-            (pid, str(d.get("name") or listing["name"]),
-             json.dumps([s["id"] for s in targets]), json.dumps(listing, ensure_ascii=False),
-             "PENDING", now(), "admin"))
-    for s in targets:
-        x("""INSERT OR IGNORE INTO publish_tasks(batch_id,shop_id,platform,status,created_at,updated_at)
-             VALUES(?,?,?,?,?,?)""", (bid, s["id"], s["adapter"], "PENDING", now(), now()))
-    # 校验：有类目映射则必须覆盖所有目标平台（避免某平台 category_id 缺失导致必失败）
-    cmap = listing.get("_category_map") or {}
-    missing = [s["adapter"] for s in targets if not cmap.get(s["adapter"]) and not listing.get("category_id")]
-    result = run_batch(bid)
-    return jsonify(ok=True, batch_id=bid, targets=[s["adapter"] for s in targets],
-                   missing_category=missing, result=result)
+    payload, err = _create_and_run(pid, d.get("name") or listing["name"], listing, shop_ids)
+    if err:
+        return jsonify(ok=False, msg=err), 400
+    return jsonify(ok=True, **payload)
 
 
 @bp.get("/batches")
@@ -281,22 +398,22 @@ def retry_task(tid):
 
 @bp.get("/platforms")
 def platforms():
-    """返回当前支持铺货的平台及能力（供前端下拉）。"""
+    """返回当前支持铺货的平台及能力（供前端下拉），附带 1688 货源接入模式。"""
     out = []
-    for key in ("amazon", "ozon", "tiktok", "shopee"):
+    for key in SUPPORTED:
         cls = REGISTRY.get(key)
         out.append({
             "key": key,
-            "label": {"amazon": "Amazon", "ozon": "Ozon（俄罗斯）",
-                      "tiktok": "TikTok Shop", "shopee": "Shopee"}[key],
+            "label": PLATFORM_LABEL[key],
             "publish": bool(cls and "publish_product" in cls.__dict__),
-            "async_submit": key in ("amazon", "ozon"),
+            "async_submit": key in ASYNC_PLATFORMS,
         })
-    return jsonify(rows=out)
+    return jsonify(rows=out, ali1688_mock=build_ali1688().is_mock)
 
 
 @bp.get("/summary")
 def summary():
     rows = q("""SELECT status, COUNT(*) n FROM publish_tasks GROUP BY status""")
     return jsonify(status={r["status"]: r["n"] for r in rows},
-                   batches=q("SELECT COUNT(*) n FROM publish_batches", one=True)["n"])
+                   batches=q("SELECT COUNT(*) n FROM publish_batches", one=True)["n"],
+                   ali1688_mock=build_ali1688().is_mock)

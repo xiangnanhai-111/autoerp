@@ -25,9 +25,12 @@ CRC32 派生确定性数据；下单返回模拟单号（MO 前缀）并登记�
 订单状态随时间自动推进：下单 8 秒内"待发货"→ 16 秒内"已发货(含快递单号)"→ 之后"已签收"。
 测试可直接改 _MOCK_ORDERS[oid]["created"] 快进时间，保证全链路演示与断言可控。
 """
-import hashlib, hmac, json, time, random, zlib, requests
+import hashlib, hmac, html, json, re, time, random, zlib, requests
+from urllib.parse import urlencode
 
 GATEWAY = "https://gw.open.1688.com/openapi"
+OAUTH_AUTHORIZE_URL = "https://auth.1688.com/oauth/authorize"
+OAUTH_TOKEN_URL = "https://gw.open.1688.com/openapi/param2/1/system.oauth2/getToken/{app_key}"
 
 # 模拟订单登记表：orderId -> {"created": epoch秒, "offer_id":..., "sku_id":..., "qty":...}
 # 模块级共享：s1688 模块每次新建 Client 也能查到之前下的模拟单；测试可回拨 created 快进状态。
@@ -58,6 +61,94 @@ def _seed_int(s):
     return zlib.crc32(str(s).encode("utf-8"))
 
 
+# ================================================================ 商品详情字段解析
+# 1688 各接口/版本对图片、类目、属性的嵌套层级不一致（productImage.images /
+# productImage.imageList / 顶层 images；attributes 里有的是 attributeValue 有的是 value），
+# 统一走多路径兜底解析，避免某个字段缺失就整个铺货失败。
+
+_IMG_TAG_RE = re.compile(r'<img[^>]+src=["\']([^"\']+)["\']', re.I)
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def _dedup_keep(urls):
+    """去空、去重、保持原顺序（主图顺序即平台展示顺序，不可乱）。"""
+    seen, out = set(), []
+    for u in urls or []:
+        u = str(u or "").strip()
+        if u and u not in seen:
+            seen.add(u)
+            out.append(u)
+    return out
+
+
+def _norm_img_list(raw):
+    """图片列表归一化：元素可能是 URL 字符串，也可能是 {"imageURI":...} 字典。"""
+    out = []
+    for it in raw or []:
+        if isinstance(it, dict):
+            out.append(it.get("imageURI") or it.get("url") or it.get("imageUrl") or "")
+        else:
+            out.append(it)
+    return _dedup_keep(out)
+
+
+def extract_images(info):
+    """从商品详情提取 (主图列表, 详情图列表)。
+
+    主图：productImage.images[] / productImage.imageList[] / 顶层 images[]，
+          外加 fullPathImageURI（部分接口只给这张主图首图）。
+    详情图：description HTML 里的 <img src>（详情长图，通常带促销水印，
+           铺货默认只用主图，详情图单独返回供人工挑选）。
+    """
+    pi = info.get("productImage") or {}
+    main_raw = []
+    for src in (pi.get("images"), pi.get("imageList"), info.get("images")):
+        if isinstance(src, list):
+            main_raw.extend(src)
+    if pi.get("fullPathImageURI"):
+        main_raw.insert(0, pi["fullPathImageURI"])
+    main = _norm_img_list(main_raw)
+    detail = _dedup_keep(_IMG_TAG_RE.findall(str(info.get("description") or "")))
+    # 详情图里若混入主图，去掉重复（保持主图优先级）
+    detail = [u for u in detail if u not in set(main)]
+    return main, detail
+
+
+def extract_attributes(info):
+    """商品属性 → {属性名: 属性值}。
+
+    1688 返回 attributes[] 形如 {attributeID, attributeName, attributeValue}，
+    值是字符串或字符串数组（多选属性）。这里只保留名称→值，attributeID 供需要时
+    由平台适配器按类目属性表再映射（Amazon/Ozon 需数字属性 ID 的场景）。
+    """
+    out = {}
+    for a in (info.get("attributes") or []):
+        if not isinstance(a, dict):
+            continue
+        name = str(a.get("attributeName") or a.get("name") or "").strip()
+        val = a.get("attributeValue")
+        if val in (None, "", []):
+            val = a.get("value")
+        if isinstance(val, (list, tuple)):
+            val = ",".join(str(v) for v in val if v not in (None, ""))
+        if name and val not in (None, ""):
+            out[name] = str(val)
+    return out
+
+
+def plain_text(html_text):
+    """详情 HTML → 纯文本摘要（平台描述字段多为纯文本，长图另行处理）。"""
+    return re.sub(r"\s+", " ", html.unescape(_HTML_TAG_RE.sub(" ", str(html_text or "")))).strip()
+
+
+def _num(v, default=0.0):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return default
+
+
+
 def aop_signature(url_path, params, app_secret):
     """1688 AOP 网关签名（真实可测的核心算法）。
 
@@ -72,6 +163,54 @@ def aop_signature(url_path, params, app_secret):
                     hashlib.sha1).hexdigest().upper()
 
 
+# ================================================================ OAuth2 授权与令牌
+# access_token 约 10 小时过期、refresh_token 半年，必须能自动刷新并回写配置，
+# 否则接入后第二天就全线 401。以下三个函数走的是不走签名的 OAuth2 端点。
+
+def authorize_url(app_key, redirect_uri):
+    """买家账号授权页 URL：用户登录 1688 并同意后，浏览器跳回 redirect_uri 带 code。"""
+    if not app_key:
+        raise ValueError("app_key 未配置")
+    return OAUTH_AUTHORIZE_URL + "?" + urlencode(
+        {"client_id": app_key, "site": "1688", "redirect_uri": redirect_uri or ""})
+
+
+def _token_request(app_key, app_secret, payload):
+    """OAuth2 令牌端点统一调用（client_id/client_secret + grant 参数）。"""
+    if not (app_key and app_secret):
+        raise ValueError("app_key / app_secret 未配置，无法换取令牌")
+    url = OAUTH_TOKEN_URL.format(app_key=app_key)
+    body = {"client_id": app_key, "client_secret": app_secret}
+    body.update({k: v for k, v in payload.items() if v not in (None, "")})
+    resp = requests.post(url, data=body, timeout=15)
+    try:
+        data = resp.json()
+    except ValueError:
+        raise RuntimeError(f"1688 OAuth 返回非 JSON（HTTP {resp.status_code}）：{resp.text[:200]}")
+    if not isinstance(data, dict) or data.get("error") or data.get("error_code"):
+        raise RuntimeError(f"1688 OAuth 失败：{str(data)[:300]}")
+    if not data.get("access_token"):
+        raise RuntimeError(f"1688 OAuth 未返回 access_token：{str(data)[:300]}")
+    return data
+
+
+def exchange_token(app_key, app_secret, code, redirect_uri=""):
+    """授权码 code → access_token / refresh_token（grant_type=authorization_code）。"""
+    if not code:
+        raise ValueError("授权码 code 不能为空")
+    return _token_request(app_key, app_secret,
+                          {"grant_type": "authorization_code",
+                           "code": code, "redirect_uri": redirect_uri})
+
+
+def refresh_access_token(app_key, app_secret, refresh_token):
+    """用 refresh_token 换新的 access_token（grant_type=refresh_token）。"""
+    if not refresh_token:
+        raise ValueError("refresh_token 不能为空")
+    return _token_request(app_key, app_secret,
+                          {"grant_type": "refresh_token", "refresh_token": refresh_token})
+
+
 class Ali1688Client:
     """1688 采购侧客户端（独立于销售 PlatformAdapter 的接口体系）。
 
@@ -80,20 +219,55 @@ class Ali1688Client:
     """
     platform = "1688"
 
-    def __init__(self, config=None):
+    # 令牌失效时网关返回的 error_code / message 特征（命中即自动刷新后重试一次）
+    _TOKEN_ERR_HINTS = ("token", "unauthorized", "authorize", "登录", "授权", "expired")
+
+    def __init__(self, config=None, on_refresh=None):
         self.cfg = dict(config or {})
+        # 令牌刷新后的回写回调（由 s1688 模块注入：加密落库，避免每次新建 Client 后丢令牌）
+        self.on_refresh = on_refresh
 
     @property
     def is_mock(self):
         return not (self.cfg.get("app_key") and self.cfg.get("app_secret")
                     and self.cfg.get("access_token"))
 
+    def refresh_token(self):
+        """用 refresh_token 换新令牌，就地更新配置并回调落库。返回新配置。"""
+        new = refresh_access_token(self.cfg.get("app_key"), self.cfg.get("app_secret"),
+                                   self.cfg.get("refresh_token"))
+        self.cfg["access_token"] = new["access_token"]
+        if new.get("refresh_token"):
+            self.cfg["refresh_token"] = new["refresh_token"]
+        self.cfg["token_expires_at"] = time.time() + _num(new.get("expires_in"), 36000)
+        if self.on_refresh:
+            self.on_refresh(dict(self.cfg))
+        return dict(self.cfg)
+
+    def _ensure_token(self):
+        """临近过期（5 分钟内）先用 refresh_token 换新，减少一次失败往返。"""
+        exp = _num(self.cfg.get("token_expires_at"), 0)
+        if self.cfg.get("refresh_token") and exp and time.time() > exp - 300:
+            self.refresh_token()
+
     # ---------------------------------------------------------------- 调用框架
     def _call(self, namespace, api_name, version=1, **params):
         """真实调用：POST 表单到 AOP 网关，自动补时间戳与签名。
 
         参数值若为 dict/list 会 JSON 序列化（1688 复杂参数如 addressParam 走 JSON 字符串）。
+        令牌失效时自动刷新并重试一次；重试仍失败则抛出，由上层落告警。
         """
+        self._ensure_token()
+        try:
+            return self._raw_call(namespace, api_name, version, params)
+        except RuntimeError as e:
+            msg = str(e).lower()
+            if not (self.cfg.get("refresh_token") and any(h in msg for h in self._TOKEN_ERR_HINTS)):
+                raise
+            self.refresh_token()
+            return self._raw_call(namespace, api_name, version, params)
+
+    def _raw_call(self, namespace, api_name, version, params):
         url_path = f"param2/{version}/{namespace}/{api_name}/{self.cfg.get('app_key', '')}"
         payload = {}
         for k, v in params.items():
@@ -164,35 +338,48 @@ class Ali1688Client:
         if not self.is_mock:
             data = self._call("com.alibaba.product", "alibaba.product.productInfo",
                               productID=offer_id)
-            info = (data.get("productInfo") or data.get("result") or {})
+            info = data.get("productInfo") or data.get("result") or {}
+            if not isinstance(info, dict):
+                info = {}
             sale = info.get("saleInfo") or {}
             ranges = [{"beginQuantity": int(r.get("startQuantity") or 1),
                        "price": float(r.get("price") or 0)}
                       for r in (sale.get("priceRanges") or [])]
+            images, detail_images = extract_images(info)
             return {
                 "offerId": str(offer_id),
                 "subject": info.get("subject", ""),
-                "supplier": (info.get("supplierLoginId") or ""),
+                "supplier": (info.get("supplierLoginId") or info.get("companyName") or ""),
                 "moq": int(sale.get("minOrderQuantity") or 1),
-                "price": ranges[0]["price"] if ranges else float(sale.get("unitPrice") or 0),
+                "price": ranges[0]["price"] if ranges else _num(sale.get("unitPrice")),
                 "priceRanges": ranges,
                 "skus": [{"skuId": str(s.get("skuId") or ""),
                           "spec": ";".join(f"{a.get('attributeName')}:{a.get('attributeValue')}"
-                                           for a in (s.get("attributes") or [])),
-                          "price": float(s.get("price") or 0),
+                                           for a in (s.get("attributes") or [])
+                                           if isinstance(a, dict)),
+                          "price": _num(s.get("price")),
                           "stock": int(s.get("amountOnSale") or 0)}
                          for s in (info.get("skuInfos") or [])],
+                # 铺货所需字段
+                "images": images,
+                "detail_images": detail_images,
+                "category_id": str(info.get("categoryID") or info.get("categoryId") or ""),
+                "attributes": extract_attributes(info),
+                "description": str(info.get("description") or ""),
+                "brand": str(info.get("brandName") or info.get("brand") or ""),
                 "offline": info.get("status") not in (None, "published"),
                 "stock": int(sale.get("amountOnSale") or 0),
+                "mock": False,
             }
         # -------- mock：offerId 派生确定性详情 --------
         h = _seed_int(offer_id)
         price = round(5 + (h % 4000) / 100.0, 2)
         moq = (2, 10, 50)[h % 3]
         colors = ("黑色", "白色", "藏青", "米灰")
+        n_img = 3 + h % 3          # 3~5 张主图
         return {
             "offerId": str(offer_id),
-            "subject": f"1688 货源 {offer_id} 工厂直供",
+            "subject": f"1688 货源 {offer_id} 工厂直供 支持一件代发",
             "supplier": MOCK_SUPPLIERS[h % len(MOCK_SUPPLIERS)],
             "moq": moq,
             "price": price,
@@ -205,9 +392,107 @@ class Ali1688Client:
             "skus": [{"skuId": f"sku-{offer_id}-{i}", "spec": f"颜色:{c}",
                       "price": round(price + i * 0.5, 2), "stock": 500 + (h + i * 131) % 5000}
                      for i, c in enumerate(colors[: 2 + h % 3])],
+            # 铺货所需字段（mock 图片用保留域名 .test，绝不冒充真实 CDN，
+            # 真实发布前必须在 listing.images 覆盖为平台可访问的真实图片）
+            "images": [f"https://mock.autoerp.test/1688/{offer_id}/{i}.jpg" for i in range(n_img)],
+            "detail_images": [f"https://mock.autoerp.test/1688/{offer_id}/d{i}.jpg"
+                              for i in range(2)],
+            "category_id": str(100000 + h % 90000),
+            "attributes": {"品牌": "无品牌", "货号": f"H{offer_id}", "产地": "中国"},
+            "description": f"<p>1688 货源 {offer_id} 工厂直供</p>"
+                           f"<img src=\"https://mock.autoerp.test/1688/{offer_id}/d0.jpg\"/>",
+            "brand": "",
             "offline": False,
             "stock": 2000 + h % 8000,
+            "mock": True,
         }
+
+    # ---------------------------------------------------------------- 铺货转换
+    def to_listing(self, offer_id, overrides=None, detail=None):
+        """1688 货源 → 铺货统一 listing（字段定义见 adapters/base.py 的 LISTING_SCHEMA）。
+
+        overrides 可覆盖/补充：sku / name / description / currency / price / markup /
+        images / attributes / category_id / category_map={平台: 平台类目ID} / stock / variants。
+
+        定价规则：overrides.price 优先；否则 1688 单价 × markup（默认 2.5）保留两位。
+        类目规则：1688 的 categoryID 与 Amazon/Ozon/TikTok/Shopee 类目体系完全不同，
+          绝不直接复用 —— category_map 必须由调用方按目标平台提供真实类目 ID，
+          缺失时本方法照常产出 listing，由编排层回报 missing_category 提示人工补齐。
+
+        返回 (listing, detail)：listing 可直接建铺货批次；detail 含 1688 原价/起订量/
+        详情图等参考信息，供前端预览。
+        """
+        o = dict(overrides or {})
+        d = detail or self.get_product_detail(offer_id)
+        if d.get("offline"):
+            raise ValueError(f"1688 货源 #{offer_id} 已下架，不能铺货")
+
+        markup = _num(o.get("markup"), 2.5)
+        if markup <= 0:
+            # 显式传 0/负数视为调用方笔误，直接拒绝而不是悄悄回落到默认倍数（会算错售价）
+            raise ValueError("markup 必须为正数")
+        cost = _num(d.get("price"))
+        default_price = round(cost * markup, 2)
+        price = default_price if o.get("price") in (None, "") else _num(o.get("price"), default_price)
+
+        sku = str(o.get("sku") or f"1688-{offer_id}")
+        raw_imgs = o.get("images")
+        if isinstance(raw_imgs, str):
+            raw_imgs = [raw_imgs]
+        images = _dedup_keep(raw_imgs if isinstance(raw_imgs, list) else []) \
+            or list(d.get("images") or [])
+
+        attrs = {str(k): str(v) for k, v in (d.get("attributes") or {}).items()}
+        if isinstance(o.get("attributes"), dict):
+            attrs.update({str(k): str(v) for k, v in o["attributes"].items()})
+
+        raw_variants = o.get("variants")
+        variants = []
+        if isinstance(raw_variants, list) and raw_variants:
+            for i, v in enumerate(raw_variants):
+                if not isinstance(v, dict):
+                    continue
+                variants.append({
+                    "sku": str(v.get("sku") or f"{sku}-{i + 1}"),
+                    "price": _num(v.get("price"), price),
+                    "stock": int(_num(v.get("stock"), 0)),
+                    "attributes": v.get("attributes") or {},
+                })
+        else:
+            # 无显式覆盖时按 1688 的 SKU 规格自动生成变体（价格同样套 markup）
+            for i, s in enumerate(d.get("skus") or []):
+                variants.append({
+                    "sku": f"{sku}-{i + 1}",
+                    "price": round(_num(s.get("price"), cost) * markup, 2),
+                    "stock": int(_num(s.get("stock"), 0)),
+                    "attributes": {"规格": str(s.get("spec") or "")},
+                })
+
+        listing = {
+            "sku": sku,
+            "name": str(o.get("name") or d.get("subject") or f"1688-{offer_id}"),
+            "description": str(o.get("description")
+                               or plain_text(d.get("description"))
+                               or d.get("subject") or ""),
+            "category_id": o.get("category_id"),
+            "price": float(price or 0),
+            "currency": str(o.get("currency") or "USD"),
+            "images": images,
+            "brand": str(o.get("brand") or d.get("brand") or ""),
+            "weight": _num(o.get("weight"), 0.3) or 0.3,
+            "attributes": attrs,
+            "variants": variants,
+            "stock": int(_num(o.get("stock"), _num(d.get("stock")))),
+            # 下划线前缀为内部字段：发布前由编排层剥离，不会下发到平台
+            "_source": {"platform": "1688", "offer_id": str(offer_id),
+                        "supplier": d.get("supplier"), "cost": cost,
+                        "moq": d.get("moq"),
+                        "images_mock": bool(d.get("mock"))},
+        }
+        cmap = o.get("category_map")
+        if isinstance(cmap, dict) and cmap:
+            listing["_category_map"] = {str(k): v for k, v in cmap.items()}
+        return listing, d
 
     # ---------------------------------------------------------------- 下单
     def create_order(self, offer_id, sku_id, qty, address):

@@ -23,10 +23,10 @@
 面向"1688 货源 → Ozon / Amazon / TikTok Shop 销售"的跨境卖家，支持自发货（FBS/FBM）、
 平台仓（FBO/FBA）与无货源代发三种履约模式。**产品化定位：一客户一实例私有部署，数据天然隔离。**
 
-## 🚀 多平台铺货（v4.1 新增）
+## 🚀 多平台铺货（v4.2：接入 1688 直铺）
 
-把本地商品**一键发布到 4 个境外大平台**：Amazon / Ozon / TikTok Shop / Shopee。
-原系统只做「订单履约」（抓单/发货/对账），本次扩展补齐了「商品发布」这一环，形成完整闭环。
+把 1688 货源 / 本地商品**一键发布到 4 个境外大平台**：Amazon / Ozon / TikTok Shop / Shopee。
+原系统只做「订单履约」（抓单/发货/对账），本次扩展补齐「商品发布」，并把货源端 1688 打通，形成完整闭环。
 
 | 平台 | 发布 API | 签名 | 提交方式 |
 |---|---|---|---|
@@ -35,14 +35,44 @@
 | TikTok Shop | `/product/202309/products` | HMAC-SHA256 | 同步（返回 product_id，自动上传图片） |
 | Shopee | `/api/v2/product/add` | HMAC-SHA256 | 同步（返回 item_id） |
 
-**用法**：左侧「🚀 多平台铺货」→ 新建铺货任务 → 填商品 ID、目标店铺 ID、平台可访问的图片 URL 和各平台类目 ID。
-一个商品可同时铺多个店铺，单店失败不影响其他店；异步平台自动轮询确认，失败任务可单店重试。
+### 1688 货源侧接入（真实 API，非爬虫）
+
+`backend/app/adapters/ali1688.py` 走 1688 开放平台 AOP 网关，HMAC-SHA1 签名：
+
+| 能力 | 接口 |
+|---|---|
+| 货源搜索 | `alibaba.product.productList` |
+| 商品详情（含主图/详情图/类目/属性/SKU/阶梯价） | `alibaba.product.productInfo` |
+| 采购下单（收货地址=中转仓） | `alibaba.trade.fastCreateOrder` |
+| 采购单状态与快递单号 | `alibaba.trade.getBuyerView` |
+| 授权码换令牌 / 令牌续期 | `system.oauth2/getToken` |
+
+**接入三步**（「1688货源 → 🔑 1688接入」页签）：
+1. 到 open.1688.com 建「自研应用」，把 appKey / appSecret 填入 → 加密存 vault
+2. 生成授权链接，浏览器登录 1688 同意授权，回调地址带回 `code`
+3. 粘贴 `code` 换令牌。`access_token` 约 10 小时过期，系统用 `refresh_token` **自动续期并加密回写**
+
+**没配凭证时自动降级 mock**：搜索/详情按 offerId 派生确定性数据、下单返回模拟单号、状态按时序自动推进，
+本地无网无凭证也能跑通全链路演示；此时铺货页会明确标注「1688 货源：mock」，不会把占位图当真实素材发出去。
+
+### 铺货用法
+
+左侧「🚀 多平台铺货」→ **1688 一键直铺**：填 1688 商品 ID + 目标店铺 ID + 加价倍数 + 各平台类目 →
+先点「预览转换」确认图片/定价/类目，再点「一键铺货」。
+
+该链路自动完成：拉 1688 详情 → 转统一 listing（主图/属性/变体搬运，`markup` 定价）→ 幂等落本地商品
+（SKU = `1688-{offerId}`）→ 建批次 → 多平台发布 → 结果落库。
+
+- 一个商品可同时铺多店，**单店失败不影响其他店**；异步平台 60 秒自动轮询确认，失败任务可单店重试
+- 1688 的 `categoryID` 与境外平台类目体系完全不同，**不会直接复用**；必须按平台在 `category_map` 提供真实类目 ID，
+  缺哪个平台就在返回里点名提示（`missing_category`），不阻断其他平台
+- 图片默认只取 1688 主图（详情长图常带促销水印，单独返回供人工挑选）；需替换时用 `listing.images` 覆盖
 
 **扩展新平台**：只需 ① 在 `backend/app/adapters/` 实现 `publish_product(listing)` 并在 `adapters/__init__.py` 注册；
-② 在 `listing_publish.py` 的 `supported` 元组加平台名。业务层零改动。统一 listing 结构见 `adapters/base.py`。
+② 在 `listing_publish.py` 的 `SUPPORTED` 元组加平台名。业务层零改动。统一 listing 结构见 `adapters/base.py`。
 
-**测试**：`python -m unittest tests.test_publish_adapters tests.test_publish_orchestration`（32 用例，全绿）。
-接入各平台的凭证申请步骤见 `docs/adapters/`。
+**测试**：`python -m unittest tests.test_publish_adapters tests.test_publish_orchestration tests.test_publish_1688`
+（69 用例，全绿）。接入各平台的凭证申请步骤见 `docs/adapters/`。
 
 ---
 
@@ -50,7 +80,8 @@
 
 | 能力 | 说明 |
 |---|---|
-| 🚀 多平台铺货（v4.1） | 一键发布到 Amazon/Ozon/TikTok Shop/Shopee，统一 listing 契约 + 部分失败隔离 + 异步轮询 |
+| 🚀 多平台铺货（v4.2） | 1688 货源/本地商品一键发布到 Amazon/Ozon/TikTok Shop/Shopee，统一 listing 契约 + 部分失败隔离 + 异步轮询 |
+| 🧧 1688 开放平台（v4.2） | AOP 签名客户端（搜索/详情/下单/状态）+ 凭据 vault 加密 + OAuth 授权换令牌 + 令牌自动续期；凭证缺失自动降级 mock |
 | 🛰 Ozon 适配器（完整实现） | FBS/FBO 抓单、库存推送、发货回传、面单PDF、结算归集、退货；25 契约测试 |
 | 🛰 Amazon SP-API（完整实现） | LWA+SigV4 双认证、RDT 收件人、Listings 库存、Feeds 发货、结算、FBA 库存；16 契约测试 |
 | 🛰 TikTok Shop（完整实现） | HMAC-SHA256 签名、订单/库存/发货/结算、webhook 验签；14 契约测试 |

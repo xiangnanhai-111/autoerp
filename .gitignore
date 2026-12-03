@@ -11,3 +11,4 @@ backups/
 diagnostics/
 *.log
 .DS_Store
+.workbuddy/
