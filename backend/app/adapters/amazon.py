@@ -566,3 +566,111 @@ class AmazonAdapter(PlatformAdapter):
         if doc.get("compressionAlgorithm") == "GZIP":
             content = gzip.decompress(content)
         return {"document_id": doc_id, "content": content.decode("utf-8", "replace")}
+
+    # ---------------- 铺货（新增） ----------------
+    # Amazon SP-API 商品创建：官方推荐 JSON_LISTINGS_FEED（Feed API）——一次提交
+    # 多 SKU、异步处理、通过 report 回查结果；比 Listings Items PUT 单品更适合铺货场景。
+    FEED_JSON_LISTINGS = "JSON_LISTINGS_FEED"
+    EP_FEEDS = "/feeds/2021-06-30/feeds"
+    EP_FEED_DOC = "/feeds/2021-06-30/documents"
+
+    def publish_product(self, listing):
+        """提交商品到 Amazon：创建 JSON_LISTINGS_FEED feed（异步任务）。
+        
+        流程：1) POST /feeds 拿 uploadDocumentId + feedId
+              2) PUT 上传 JSON 正文到预签名 URL（S3，不走 SP-API 签名）
+              3) 返回 feedId 供编排层轮询 get_publish_status
+        幂等：以 sku 为 seller_sku，Amazon 对同一 SKU 的 feed 是 upsert。
+        JSON Listings 的 header.schema_version 用 1.0，messages 里每条 = 一个 SKU。
+        """
+        if not isinstance(listing, dict):
+            raise AdapterError("Amazon 铺货: listing 必须为 dict", code="BadListing", retryable=False)
+        sku = str(listing.get("sku") or "").strip()
+        name = str(listing.get("name") or "").strip()
+        if not sku or not name:
+            raise AdapterError("Amazon 铺货: sku 与 name 必填", code="BadListing", retryable=False)
+        cfg = self._require_cfg()
+        marketplace = cfg.get("marketplace_id")
+        if not marketplace:
+            raise AdapterError("Amazon 铺货: marketplace_id 必填", code="BadListing", retryable=False)
+        try:
+            price = float(listing.get("price") or 0)
+        except (TypeError, ValueError):
+            raise AdapterError("Amazon 铺货: price 非法", code="BadListing", retryable=False)
+        if price <= 0:
+            raise AdapterError("Amazon 铺货: price 必须 > 0", code="BadListing", retryable=False)
+
+        variants = [v for v in (listing.get("variants") or []) if v]
+        if not variants:
+            variants = [{"sku": sku, "price": price, "stock": int(listing.get("stock") or 0)}]
+
+        # JSON Listings feed：每条消息一个 SKU，attributes 用官方属性名（如 item_name / pct_of_discount）
+        messages = []
+        images = listing.get("images") or []
+        for v in variants:
+            v_sku = str(v.get("sku") or sku)
+            v_price = float(v.get("price") or price)
+            attrs = {
+                "sku": v_sku,
+                "item_name": [{"value": name}],
+                "list_price": [{"value": round(v_price, 2), "currency": str(listing.get("currency") or "USD")}],
+                "country_of_origin": [{"value": "CN"}],
+            }
+            if listing.get("description"):
+                attrs["item_description"] = [{"value": str(listing["description"]),
+                                              "language_tag": "en_US"}]
+            if listing.get("brand"):
+                attrs["brand_name"] = [{"value": str(listing["brand"])}]
+            if images:
+                attrs["main_image_locator"] = [{"media_location": str(images[0])}]
+                for i, url in enumerate(images[1:6]):  # Amazon 最多 6 张附图
+                    attrs[f"other_image_locator_{i + 1}"] = [{"media_location": str(url)}]
+            # 类目属性：键为官方属性名（如 color / size），值为标量或 {"value":...}
+            for k, val in (listing.get("attributes") or {}).items():
+                attrs[str(k)] = val if isinstance(val, list) else [{"value": str(val)}]
+            messages.append({
+                "messageId": v_sku,
+                "opType": "UPDATE",
+                "attributes": attrs,
+            })
+
+        feed_json = {
+            "header": {
+                "reportType": "POST_PRODUCT_DATA",
+                "sellerId": str(cfg.get("seller_id") or ""),
+                "version": "2.0",
+            },
+            "messages": messages,
+        }
+        # 1) 创建 feed → 拿预签名上传 URL
+        created = self._call("POST", self.EP_FEEDS, body={
+            "feedType": self.FEED_JSON_LISTINGS,
+            "marketplaceIds": [marketplace],
+        })
+        feed_id = str(created.get("feedId") or "")
+        doc = created.get("uploadDocumentId") or (created.get("uploadDocument") or {}).get("uploadDocumentId")
+        url = (created.get("uploadDocument") or {}).get("url") or created.get("uploadDocumentUrl")
+        if not feed_id or not url:
+            raise AdapterError("Amazon 铺货: 创建 feed 未返回 feedId/上传 URL",
+                               code="NoFeedDocument", retryable=False)
+        # 2) 上传 feed 正文到预签名 URL（S3 直传，不经 SP-API 网关）
+        resp = requests.put(url, data=json.dumps(feed_json, ensure_ascii=False),
+                            headers={"Content-Type": "application/json"}, timeout=60)
+        if resp.status_code >= 400:
+            raise AdapterError(f"Amazon 铺货: feed 上传失败 HTTP {resp.status_code}",
+                               code=f"UploadHTTP{resp.status_code}", retryable=resp.status_code >= 500)
+        return {"platform_product_id": None, "task_id": feed_id,
+                "status": "SUBMITTED", "raw": {"feed_id": feed_id, "document_id": doc}}
+
+    def get_publish_status(self, task_id):
+        """GET /feeds/2021-06-30/feeds/{feedId}：processingStatus=DONE/FATAL/CANCELLED。"""
+        feed = self._call("GET", f"{self.EP_FEEDS}/{task_id}")
+        status = str(feed.get("processingStatus") or "").upper()
+        if status in ("FATAL", "CANCELLED"):
+            return {"status": "FAILED", "task_id": task_id, "platform_product_id": None,
+                    "error": "; ".join(feed.get("errors") or []) or status}
+        if status == "DONE":
+            return {"status": "PUBLISHED", "task_id": task_id,
+                    "platform_product_id": feed.get("resultDocumentId"), "error": None}
+        return {"status": "PROCESSING", "task_id": task_id,
+                "platform_product_id": None, "error": None}

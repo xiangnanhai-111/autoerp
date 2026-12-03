@@ -354,3 +354,82 @@ class TikTokAdapter(PlatformAdapter):
             lines.append({"platform_no": o["platform_no"], "amount": round(amount, 2),
                           "commission": round(commission, 2), "fee": round(fee, 2)})
         return {"period": period, "lines": lines, "ad_fee": 0.0}
+
+    # ---------------- 铺货（新增） ----------------
+    def publish_product(self, listing):
+        """POST /product/202309/products 创建商品（同步返回 product_id）。
+        
+        TikTok 铺货特点：
+        - 图片必须先走 /upload/202309/images 上传拿 uri（图片源必须是公开 URL 或 base64）
+        - 类目需先查 /product/202309/categories 获取叶子 category_id + 属性规则
+        - 价格用 tax_exclusive_price（不含税价）+ currency；SKU 层 seller_sku 作幂等键
+        """
+        if not isinstance(listing, dict):
+            raise AdapterError("TikTok 铺货: listing 必须为 dict", code=105000, retryable=False)
+        sku = str(listing.get("sku") or "").strip()
+        name = str(listing.get("name") or "").strip()
+        if not sku or not name:
+            raise AdapterError("TikTok 铺货: sku 与 name 必填", code=105000, retryable=False)
+        category_id = int(listing.get("category_id") or 0)
+        if not category_id:
+            raise AdapterError("TikTok 铺货: category_id 必填（TikTok 叶子类目 ID）",
+                               code=105000, retryable=False)
+        try:
+            price = float(listing.get("price") or 0)
+        except (TypeError, ValueError):
+            raise AdapterError("TikTok 铺货: price 非法", code=105000, retryable=False)
+        if price <= 0:
+            raise AdapterError("TikTok 铺货: price 必须 > 0", code=105000, retryable=False)
+
+        currency = str(listing.get("currency") or "USD")
+        images = listing.get("images") or []
+        if not isinstance(images, list) or not images:
+            raise AdapterError("TikTok 铺货: images 至少 1 张", code=105000, retryable=False)
+        # 图片 uri：平台接受已上传的 uri；若传的是 http URL，按文档先用 upload_images 换 uri
+        image_uris = []
+        for u in images[:9]:  # TikTok 最多 9 图
+            u = str(u)
+            if u.startswith("http"):
+                try:
+                    up = self._call("POST", f"/upload/{API_VERSION}/images",
+                                    body={"image_urls": [u]})
+                    got = (up.get("data") or {}).get("images") or []
+                    image_uris.append(str(got[0].get("uri") or u) if got else u)
+                except AdapterError:
+                    raise  # 上传失败必须阻断：带不可用 uri 建品必失败
+            else:
+                image_uris.append(u)
+
+        variants = [v for v in (listing.get("variants") or []) if v]
+        if not variants:
+            variants = [{"sku": sku, "price": price, "stock": int(listing.get("stock") or 0)}]
+        skus = []
+        for v in variants:
+            v_sku = str(v.get("sku") or sku)
+            v_price = float(v.get("price") or price)
+            skus.append({
+                "seller_sku": v_sku,
+                "price": {"tax_exclusive_price": round(v_price, 2), "currency": currency},
+                "quantity": int(v.get("stock") or 0),
+            })
+
+        body = {
+            "name": name,
+            "description": str(listing.get("description") or name)[:1000],
+            "category_id": category_id,
+            "images": [{"uri": u} for u in image_uris if u],
+            "skus": skus,
+        }
+        if listing.get("brand"):
+            body["brand_name"] = str(listing["brand"])
+        if listing.get("attributes"):
+            body["product_attributes"] = str(listing["attributes"])
+
+        data = self._call("POST", f"/product/{API_VERSION}/products", body=body)
+        d = data.get("data") or {}
+        product_id = str(d.get("product_id") or "")
+        if not product_id:
+            raise AdapterError("TikTok 铺货未返回 product_id: " + str(data.get("message") or ""),
+                               code=data.get("code"), retryable=False)
+        return {"platform_product_id": product_id, "task_id": None,
+                "status": "SUBMITTED", "raw": {"product_id": product_id}}

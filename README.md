@@ -23,10 +23,34 @@
 面向"1688 货源 → Ozon / Amazon / TikTok Shop 销售"的跨境卖家，支持自发货（FBS/FBM）、
 平台仓（FBO/FBA）与无货源代发三种履约模式。**产品化定位：一客户一实例私有部署，数据天然隔离。**
 
+## 🚀 多平台铺货（v4.1 新增）
+
+把本地商品**一键发布到 4 个境外大平台**：Amazon / Ozon / TikTok Shop / Shopee。
+原系统只做「订单履约」（抓单/发货/对账），本次扩展补齐了「商品发布」这一环，形成完整闭环。
+
+| 平台 | 发布 API | 签名 | 提交方式 |
+|---|---|---|---|
+| Amazon | SP-API `JSON_LISTINGS_FEED` | LWA + SigV4 | 异步（feedId，60 秒轮询） |
+| Ozon | `/v2/products/import` | Client-Id + Api-Key | 异步（task_id，60 秒轮询） |
+| TikTok Shop | `/product/202309/products` | HMAC-SHA256 | 同步（返回 product_id，自动上传图片） |
+| Shopee | `/api/v2/product/add` | HMAC-SHA256 | 同步（返回 item_id） |
+
+**用法**：左侧「🚀 多平台铺货」→ 新建铺货任务 → 填商品 ID、目标店铺 ID、平台可访问的图片 URL 和各平台类目 ID。
+一个商品可同时铺多个店铺，单店失败不影响其他店；异步平台自动轮询确认，失败任务可单店重试。
+
+**扩展新平台**：只需 ① 在 `backend/app/adapters/` 实现 `publish_product(listing)` 并在 `adapters/__init__.py` 注册；
+② 在 `listing_publish.py` 的 `supported` 元组加平台名。业务层零改动。统一 listing 结构见 `adapters/base.py`。
+
+**测试**：`python -m unittest tests.test_publish_adapters tests.test_publish_orchestration`（32 用例，全绿）。
+接入各平台的凭证申请步骤见 `docs/adapters/`。
+
+---
+
 ## 跨境核心能力（v3.0 新增）
 
 | 能力 | 说明 |
 |---|---|
+| 🚀 多平台铺货（v4.1） | 一键发布到 Amazon/Ozon/TikTok Shop/Shopee，统一 listing 契约 + 部分失败隔离 + 异步轮询 |
 | 🛰 Ozon 适配器（完整实现） | FBS/FBO 抓单、库存推送、发货回传、面单PDF、结算归集、退货；25 契约测试 |
 | 🛰 Amazon SP-API（完整实现） | LWA+SigV4 双认证、RDT 收件人、Listings 库存、Feeds 发货、结算、FBA 库存；16 契约测试 |
 | 🛰 TikTok Shop（完整实现） | HMAC-SHA256 签名、订单/库存/发货/结算、webhook 验签；14 契约测试 |

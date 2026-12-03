@@ -53,6 +53,8 @@ EP_WAREHOUSES = "/v1/warehouse/list"                      # 卖家仓列表（�
 EP_LABEL = "/v2/posting/fbs/package-label"                # 面单 PDF（打印用）
 EP_RETURNS = "/v1/returns/list"                           # 退货列表（售后模块用）
 EP_PRODUCT_LIST = "/v2/product/list"                      # 商品列表（offer_id↔product_id 映射）
+EP_PRODUCT_IMPORT = "/v2/products/import"                 # 商品创建/更新（批量，异步任务）
+EP_TASK_GET = "/v1/task/get"                              # 异步任务状态查询
 
 # 抓单时认为"待发货"的 FBS 状态（awaiting_registration 之后、发货之前）
 FBS_OPEN_STATUSES = ("awaiting_packaging", "awaiting_deliver")
@@ -616,3 +618,106 @@ class OzonAdapter(PlatformAdapter):
             if not last_id or not items:
                 break
         return out
+
+    # ---------------- 铺货（新增） ----------------
+    def publish_product(self, listing):
+        """POST /v2/products/import 创建商品（异步任务）。
+        
+        Ozon 用 offer_id 作为幂等键：同一 offer_id 重复导入=更新，不会重复建品。
+        attributes 传入平台类目属性字典：键为 Ozon attribute id（数字字符串），
+        值为 dict {"values":[{"dictionary_value_id":...}]} 或标量（自动包 value）。
+        """
+        if not isinstance(listing, dict):
+            raise AdapterError("ozon", "Ozon 铺货: listing 必须为 dict", code="BadListing", retriable=False)
+        sku = str(listing.get("sku") or "").strip()
+        name = str(listing.get("name") or "").strip()
+        if not sku or not name:
+            raise AdapterError("ozon", "Ozon 铺货: sku 与 name 必填", code="BadListing", retriable=False)
+        category_id = int(listing.get("category_id") or 0)
+        if not category_id:
+            raise AdapterError("ozon", "Ozon 铺货: category_id 必填（Ozon 类目 ID）",
+                               code="BadListing", retriable=False)
+        try:
+            price = float(listing.get("price") or 0)
+        except (TypeError, ValueError):
+            raise AdapterError("ozon", "Ozon 铺货: price 非法", code="BadListing", retriable=False)
+        if price <= 0:
+            raise AdapterError("ozon", "Ozon 铺货: price 必须 > 0", code="BadListing", retriable=False)
+
+        images = listing.get("images") or []
+        if not isinstance(images, list):
+            raise AdapterError("ozon", "Ozon 铺货: images 必须为 list", code="BadListing", retriable=False)
+        # Ozon 图片用 file_name + index，file_name 为可公开访问的 URL
+        image_items = [{"file_name": str(u), "index": i}
+                       for i, u in enumerate(images[:15]) if u]  # Ozon 单品最多 15 图
+
+        # 统一 listing 的 attributes 可能是标准名（color/size）或 Ozon 数字属性 ID。
+        # 数字键直接用；标准名按常用属性表映射；其余非数字键跳过（不同平台属性不通用，
+        # 不能因其他平台的属性名导致 Ozon 铺货整体崩溃）。
+        STD_ATTR_IDS = {"color": 10096, "colour": 10096, "size": 10097,
+                        "brand": 9021, "material": 10098, "weight": 10234}
+        attrs = []
+        for k, v in (listing.get("attributes") or {}).items():
+            try:
+                aid = int(k)
+            except (TypeError, ValueError):
+                aid = STD_ATTR_IDS.get(str(k).strip().lower())
+                if aid is None:
+                    continue
+            if isinstance(v, dict) and "values" in v:
+                attrs.append({"complex_id": 0, "id": aid, "values": v["values"]})
+            else:
+                attrs.append({"complex_id": 0, "id": aid,
+                              "values": [{"value": str(v)}]})
+        variants = [v for v in (listing.get("variants") or []) if v]
+        if not variants:
+            variants = [{"sku": sku, "price": price, "stock": int(listing.get("stock") or 0)}]
+
+        item = {
+            "offer_id": sku,
+            "name": name,
+            "category_id": category_id,
+            "price": str(round(price, 2)),
+            "old_price": str(round(float(listing.get("old_price") or price), 2)),
+            "currency_code": str(listing.get("currency") or "RUB"),
+            "images": image_items,
+            "attributes": attrs,
+        }
+        if listing.get("description"):
+            item["description"] = str(listing["description"])
+        if listing.get("brand"):
+            item["brand"] = str(listing["brand"])
+        if variants:
+            item["skus"] = [{
+                "sku": str(v.get("sku") or sku),
+                "price": str(round(float(v.get("price") or price), 2)),
+                "stock": int(v.get("stock") or 0),
+            } for v in variants]
+
+        data = self._call(EP_PRODUCT_IMPORT, {"items": [item]})
+        result = data.get("result") or {}
+        task_id = str(result.get("task_id") or "")
+        errors = result.get("errors") or []
+        if errors:
+            # 同步校验错误（如类目不存在）：不重试，交编排层告警
+            raise AdapterError("ozon", "Ozon 铺货被拒: " + str(errors[0].get("message") or errors[0]),
+                               code=str(errors[0].get("code") or "ImportRejected"), retriable=False)
+        if not task_id:
+            raise AdapterError("ozon", "Ozon 铺货未返回 task_id", code="NoTaskId", retriable=False)
+        return {"platform_product_id": None, "task_id": task_id,
+                "status": "SUBMITTED", "raw": {"task_id": task_id}}
+
+    def get_publish_status(self, task_id):
+        """POST /v1/task/get 查询导入任务：state=finished 成功 / failed 失败。"""
+        data = self._call(EP_TASK_GET, {"task_id": str(task_id)})
+        result = data.get("result") or {}
+        state = str(result.get("state") or "").lower()
+        if state == "failed":
+            err = result.get("error") or result.get("errors") or "未知错误"
+            return {"status": "FAILED", "task_id": task_id, "platform_product_id": None,
+                    "error": str(err)}
+        if state == "finished":
+            return {"status": "PUBLISHED", "task_id": task_id,
+                    "platform_product_id": None, "error": None}
+        return {"status": "PROCESSING", "task_id": task_id,
+                "platform_product_id": None, "error": None}

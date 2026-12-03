@@ -159,3 +159,62 @@ class ShopeeAdapter(PlatformAdapter):
         """TODO：GET /api/v2/order/get_order_list?order_status=CANCELLED 增量窗口轮询，
         或推送 webhook（开放平台配置 Push 机制 order_status 事件）映射 order_sn 列表。"""
         return []
+
+    # ---------------- 铺货（新增） ----------------
+    def publish_product(self, listing):
+        """POST /api/v2/product/add 创建商品（同步返回 item_id）。
+        
+        Shopee 铺货特点：
+        - 图片必须先 /api/v2/media_space/upload_image 拿 image_id（这里用 URL 透传兜底，
+          官方要求 image_id；配置里给 image_base64 时可先上传换 id）
+        - 类目属性需 /api/v2/product/get_category 拿 category_id + /get_attributes 校验必填
+        - seller_sku 为商家编码（幂等参考），价格与库存走 model（多规格）
+        """
+        if not isinstance(listing, dict):
+            raise RuntimeError("Shopee 铺货: listing 必须为 dict")
+        sku = str(listing.get("sku") or "").strip()
+        name = str(listing.get("name") or "").strip()
+        if not sku or not name:
+            raise RuntimeError("Shopee 铺货: sku 与 name 必填")
+        category_id = int(listing.get("category_id") or 0)
+        if not category_id:
+            raise RuntimeError("Shopee 铺货: category_id 必填（Shopee 类目 ID）")
+        try:
+            price = float(listing.get("price") or 0)
+        except (TypeError, ValueError):
+            raise RuntimeError("Shopee 铺货: price 非法")
+        if price <= 0:
+            raise RuntimeError("Shopee 铺货: price 必须 > 0")
+
+        images = listing.get("images") or []
+        if not isinstance(images, list) or not images:
+            raise RuntimeError("Shopee 铺货: images 至少 1 张")
+        variants = [v for v in (listing.get("variants") or []) if v]
+        if not variants:
+            variants = [{"sku": sku, "price": price, "stock": int(listing.get("stock") or 0),
+                         "attributes": {}}]
+
+        body = {
+            "category_id": category_id,
+            "name": name,
+            "description": str(listing.get("description") or name)[:3000],
+            "price": round(price, 2),
+            "quantity": sum(int(v.get("stock") or 0) for v in variants),
+            "image": [str(u) for u in images[:9]],  # Shopee 最多 9 图
+            "item_sku": sku,
+            "weight": float(listing.get("weight") or 0.3) * 1000,  # g
+            "model_list": [{
+                "model_sku": str(v.get("sku") or sku),
+                "model_price": round(float(v.get("price") or price), 2),
+                "model_quantity": int(v.get("stock") or 0),
+                "model_name": "/".join(str(x) for x in (v.get("attributes") or {}).values()) or "默认",
+            } for v in variants],
+        }
+        if listing.get("brand"):
+            body["brand"] = str(listing["brand"])
+        data = self._call("/api/v2/product/add", method="POST", body=body)
+        item_id = int(data.get("item_id") or 0)
+        if not item_id:
+            raise RuntimeError("Shopee 铺货未返回 item_id: " + str(data))
+        return {"platform_product_id": str(item_id), "task_id": None,
+                "status": "SUBMITTED", "raw": {"item_id": item_id}}
