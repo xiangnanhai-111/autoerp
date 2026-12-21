@@ -1,4 +1,4 @@
-/* AutoERP 前端工作台：零依赖 SPA（hash 路由 + fetch + SVG 图表），页面 5 秒自动刷新 */
+/* 跃航 ERP 前端工作台：零依赖 SPA（hash 路由 + fetch + SVG 图表），页面 5 秒自动刷新 */
 const $ = (s) => document.querySelector(s);
 let timer = null;
 
@@ -47,9 +47,9 @@ function svgLine(data, w = 560, h = 120) {
   const max = Math.max(...data, 1), step = w / (data.length - 1 || 1);
   const pts = data.map((v, i) => `${(i * step).toFixed(1)},${(h - 14 - (v / max) * (h - 28)).toFixed(1)}`).join(" ");
   return `<svg viewBox="0 0 ${w} ${h}" style="width:100%">
-    <polyline points="${pts}" fill="none" stroke="#02C39A" stroke-width="2.5"/>
+    <polyline points="${pts}" fill="none" stroke="#027A63" stroke-width="2.5"/>
     <polyline points="0,${h - 14} ${w},${h - 14}" stroke="#E1E9F8" stroke-width="1"/>
-    <text x="2" y="12" font-size="10" fill="#9AA6C0">峰值 ${max} 单/分钟</text></svg>`;
+    <text x="2" y="12" font-size="16" fill="#44546E">峰值 ${max} 单/分钟</text></svg>`;
 }
 
 /* ---------------- 页面 ---------------- */
@@ -62,13 +62,13 @@ const pages = {
       <button class="btn ${d.paused ? "mint" : "ghost"}" onclick="ctl('${d.paused ? "resume" : "pause"}')">${d.paused ? "▶ 恢复自动化" : "⏸ 暂停自动化"}</button></div></div>
       <div class="summary">🤖 ${esc(d.summary)}</div>
       <div class="cards">
-        <div class="card"><div class="v">${s.n}</div><div class="t">累计订单</div></div>
+        <div class="card clickable" onclick="location.hash='#/orders'"><div class="v">${s.n}</div><div class="t">累计订单</div></div>
         <div class="card"><div class="v">¥${Number(s.gmv).toFixed(0)}</div><div class="t">GMV</div></div>
         <div class="card"><div class="v mint">${d.auto_rate}%</div><div class="t">订单自动化率</div></div>
-        <div class="card"><div class="v ${s.ex > 0 ? "red" : "mint"}">${s.ex || 0}</div><div class="t">例外单待处理</div></div>
-        <div class="card"><div class="v">${s.shipped || 0}</div><div class="t">已发货 / 签收 ${s.delivered || 0}</div></div>
-        <div class="card"><div class="v ${d.profit < 0 ? "red" : "mint"}">¥${d.profit}</div><div class="t">已核算利润</div></div>
-        <div class="card"><div class="v ${d.alerts_open ? "red" : "mint"}">${d.alerts_open}</div><div class="t">未处理告警</div></div>
+        <div class="card clickable" onclick="location.hash='#/orders'"><div class="v ${s.ex > 0 ? "red" : "mint"}">${s.ex || 0}</div><div class="t">例外单待处理</div></div>
+        <div class="card clickable" onclick="location.hash='#/orders'"><div class="v">${s.shipped || 0}</div><div class="t">已发货 / 签收 ${s.delivered || 0}</div></div>
+        <div class="card clickable" onclick="location.hash='#/finance'"><div class="v ${d.profit < 0 ? "red" : "mint"}">¥${d.profit}</div><div class="t">已核算利润</div></div>
+        <div class="card clickable" onclick="location.hash='#/ai'"><div class="v ${d.alerts_open ? "red" : "mint"}">${d.alerts_open}</div><div class="t">未处理告警</div></div>
       </div>
       <div class="grid2">
         <div class="panel"><h3>近 30 分钟下单曲线</h3>${svgLine(d.series)}</div>
@@ -89,7 +89,7 @@ const pages = {
         <td>${esc(o.buyer)}<div class="muted">${esc(o.region)}</div></td>
         <td>${o.items.map(i => `<div class="muted">${esc(i.sku)} ×${i.qty}</div>`).join("")}</td>
         <td>¥${o.amount}</td>
-        <td>${badge(o.status)}${o.exception_reason ? `<div class="muted" style="color:#E5484D">${esc(o.exception_reason)}</div>` : ""}</td>
+        <td>${badge(o.status)}${o.exception_reason ? `<div class="muted" style="color:#C81E2B">${esc(o.exception_reason)}</div>` : ""}</td>
         <td>${esc(o.wh_name || "-")}<div class="muted">${esc(o.waybill || "")}</div></td>
         <td class="muted">${o.created}</td>
         <td>${o.status === "EXCEPTION" ? `<button class="btn sm mint" onclick="resolve(${o.id},'approve')">放行</button>
@@ -107,13 +107,13 @@ const pages = {
       <div class="panel"><table><tr><th>SKU</th><th>商品</th><th>成本/售价</th><th>在库</th><th>锁定</th><th>可售</th><th>安全库存</th><th>分仓明细</th><th>操作</th></tr>
       ${d.rows.map(p => `<tr><td>${esc(p.sku)}</td><td>${esc(p.name)}</td><td class="muted">¥${p.cost} / ¥${p.price}</td>
         <td>${p.qty}</td><td class="muted">${p.locked}</td>
-        <td><b style="color:${p.available < p.safety_stock ? "#E5484D" : "#02997A"}">${p.available}</b></td>
+        <td><b style="color:${p.available < p.safety_stock ? "#C81E2B" : "#027A63"}">${p.available}</b></td>
         <td class="muted">${p.safety_stock}</td>
         <td>${p.by_wh.map(w => `<span class="pill">${w.code}: ${w.qty}${w.locked ? ` (锁${w.locked})` : ""}</span>`).join("")}</td>
         <td><button class="btn sm ghost" onclick="adjInv(${p.id})">调整</button></td></tr>`).join("")}</table></div>
       <div class="panel"><h3>库存流水（最近 50 条）</h3><table><tr><th>时间</th><th>SKU</th><th>仓库</th><th>变动</th><th>类型</th><th>关联</th></tr>
       ${lg.rows.map(l => `<tr><td class="muted">${l.time}</td><td>${esc(l.sku)}</td><td>${esc(l.wh)}</td>
-        <td style="color:${l.delta < 0 ? "#E5484D" : "#02997A"}">${l.delta > 0 ? "+" : ""}${l.delta}</td>
+        <td style="color:${l.delta < 0 ? "#C81E2B" : "#027A63"}">${l.delta > 0 ? "+" : ""}${l.delta}</td>
         <td class="muted">${{ LOCK: "锁定", UNLOCK: "解锁", OUT: "出库", IN: "入库", ADJ: "调整" }[l.type] || l.type}</td><td class="muted">${esc(l.ref)}</td></tr>`).join("")}</table></div>`;
   },
 
@@ -144,10 +144,10 @@ const pages = {
       <div class="grid2">
       <div class="panel"><h3>店铺利润排行</h3><table><tr><th>店铺</th><th>订单</th><th>GMV</th><th>利润</th></tr>
         ${d.summary.by_shop.map(s => `<tr><td>${esc(s.shop)}</td><td>${s.n}</td><td>¥${s.gmv}</td>
-        <td style="color:${s.profit < 0 ? "#E5484D" : "#02997A"}">¥${s.profit}</td></tr>`).join("")}</table></div>
+        <td style="color:${s.profit < 0 ? "#C81E2B" : "#027A63"}">¥${s.profit}</td></tr>`).join("")}</table></div>
       <div class="panel"><h3>差异单（平台扣费与预期不符）</h3><table><tr><th>订单</th><th>预期净额</th><th>实际</th><th>差异</th><th>归类</th></tr>
         ${d.diffs.map(r => `<tr><td class="muted">${esc(r.platform_no)}</td><td>¥${r.expected}</td><td>¥${r.actual}</td>
-        <td style="color:#E5484D">${r.diff}</td><td>${esc(r.category || "")}</td></tr>`).join("")}</table>
+        <td style="color:#C81E2B">${r.diff}</td><td>${esc(r.category || "")}</td></tr>`).join("")}</table>
         ${d.diffs.length ? "" : '<div class="muted" style="padding:14px">暂无差异，全部自动匹配 ✓</div>'}</div>
       </div>
       <div class="panel"><h3>平台结算账单</h3><table><tr><th>时间</th><th>店铺</th><th>回款</th><th>佣金</th><th>广告费</th><th>其他费用</th></tr>
@@ -167,15 +167,15 @@ const pages = {
         ${al.rows.length ? "" : '<div class="muted" style="padding:14px">暂无告警，运行平稳 ✓</div>'}</div>
       <div class="panel"><h3>💡 改价建议（竞品比价 + 保底毛利约束）</h3><table><tr><th>SKU</th><th>现价</th><th>竞品价</th><th>建议价</th><th>状态</th><th></th></tr>
         ${pr.rows.map(p => `<tr><td>${esc(p.sku)}</td><td>¥${p.current_price}</td><td class="muted">¥${p.competitor}</td>
-        <td style="color:#02997A"><b>¥${p.suggested}</b></td><td>${badge(p.status)}</td>
+        <td style="color:#027A63"><b>¥${p.suggested}</b></td><td>${badge(p.status)}</td>
         <td>${p.status === "PENDING" ? `<button class="btn sm mint" onclick="applyPrice(${p.id})">应用</button>` : ""}</td></tr>`).join("")}</table>
         ${pr.rows.length ? "" : '<div class="muted" style="padding:14px">暂无建议：竞品价未明显低于现价。</div>'}</div>
       </div>
       <div class="panel"><h3>📈 销量预测与补货建议（统计模型，可切换 LLM）</h3>
       <table><tr><th>SKU</th><th>商品</th><th>可售</th><th>在途</th><th>销速/分</th><th>趋势</th><th>未来1小时需求</th><th>建议补货</th></tr>
       ${fc.rows.map(f => `<tr><td>${esc(f.sku)}</td><td>${esc(f.name)}</td><td>${f.available}</td><td class="muted">${f.inbound}</td>
-        <td>${f.velocity_per_min}</td><td style="color:${f.trend_pct >= 0 ? "#02997A" : "#E5484D"}">${f.trend_pct >= 0 ? "↑" : "↓"}${Math.abs(f.trend_pct)}%</td>
-        <td>${f.demand_next_hour}</td><td>${f.suggest_replenish > 0 ? `<b style="color:#B77800">${f.suggest_replenish}</b>` : '<span class="muted">无需</span>'}</td></tr>`).join("")}</table></div>`;
+        <td>${f.velocity_per_min}</td><td style="color:${f.trend_pct >= 0 ? "#027A63" : "#C81E2B"}">${f.trend_pct >= 0 ? "↑" : "↓"}${Math.abs(f.trend_pct)}%</td>
+        <td>${f.demand_next_hour}</td><td>${f.suggest_replenish > 0 ? `<b style="color:#92580A">${f.suggest_replenish}</b>` : '<span class="muted">无需</span>'}</td></tr>`).join("")}</table></div>`;
   },
 
   async settings() {
@@ -256,15 +256,38 @@ async function loadModules() {
   } catch (e) { /* 模块加载失败不阻塞核心 */ }
 }
 
+/* 统一轻提示：同一文案短时间内只显示一次，不刷屏 */
+let toastTimer = null, lastToast = "";
+window.toast = (msg, isErr) => {
+  if (msg === lastToast) return;
+  lastToast = msg;
+  let el = document.querySelector(".toast");
+  if (!el) { el = document.createElement("div"); document.body.appendChild(el); }
+  el.className = "toast show" + (isErr ? " err-toast" : "");
+  el.textContent = msg;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.classList.remove("show"); lastToast = ""; }, 3200);
+};
+
 /* ---------------- 路由 ---------------- */
+let currentPage = "";
 async function route() {
   const p = (location.hash.replace("#/", "") || "dash").split("?")[0];
   renderNav();
   const fn = pages[p] || pages.dash;
+  if (p !== currentPage) $("#main").innerHTML = '<div class="loading">加载中…</div>';
   try {
     const html = await fn();
-    if ((location.hash.replace("#/", "") || "dash").split("?")[0] === p) $("#main").innerHTML = html;
-  } catch (e) { /* 未登录时静默 */ }
+    if ((location.hash.replace("#/", "") || "dash").split("?")[0] === p) {
+      $("#main").innerHTML = html;
+      currentPage = p;
+    }
+  } catch (e) {
+    if (e.message !== "未登录") {
+      if (p !== currentPage) $("#main").innerHTML = '<div class="empty">页面加载失败，请稍后重试</div>';
+      toast("加载失败，请检查网络后重试", true);
+    }
+  }
   clearTimeout(timer);
   if (!NO_REFRESH.has(p)) timer = setTimeout(route, 5000);
 }
