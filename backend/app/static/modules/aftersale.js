@@ -18,7 +18,7 @@
     if (t.status !== "PENDING" || !t.created_at) return "";
     const min = Math.max(0, Math.round((Date.now() / 1000 - t.created_at) / 60));
     const txt = min >= 60 ? `${Math.floor(min / 60)} 小时 ${min % 60} 分` : `${min} 分钟`;
-    return `<div class="muted" style="${min >= 30 ? "color:#E5484D" : ""}">已等待 ${txt}</div>`;
+    return `<div class="muted" style="${min >= 30 ? "color:#C81E2B" : ""}">已等待 ${txt}</div>`;
   };
 
   /* ---------------- 工单视图 ---------------- */
@@ -90,7 +90,7 @@
             <tr><th>关联订单</th><td>${esc(o.platform_no || "-")} · ${esc(o.buyer || "")}（${esc(o.region || "")}）</td></tr>
             <tr><th>收货地址</th><td class="muted">${esc(o.address || "-")}</td></tr>
             <tr><th>签收时间</th><td class="muted">${o.delivered || "-"} · ${esc(o.wh_name || "默认仓")}</td></tr>
-            <tr><th>售后理由</th><td>${esc(t.reason)}${t.reject_reason ? ` · <span style="color:#E5484D">拒绝：${esc(t.reject_reason)}</span>` : ""}</td></tr>
+            <tr><th>售后理由</th><td>${esc(t.reason)}${t.reject_reason ? ` · <span style="color:#C81E2B">拒绝：${esc(t.reject_reason)}</span>` : ""}</td></tr>
             <tr><th>工单金额</th><td><b>${money(t.amount)}</b> · 已退 ${money(t.refund_amount)} · 剩余可退 ${money(d.remaining)}</td></tr>
           </table>
           <h3 style="margin-top:10px">退货明细</h3>
@@ -100,7 +100,7 @@
           ${d.inspections.length ? `<h3 style="margin-top:10px">质检记录</h3>
             <table><tr><th>时间</th><th>SKU</th><th>良品</th><th>次品</th><th>备注</th></tr>
             ${d.inspections.map(i => `<tr><td class="muted">${i.time}</td><td>${esc(i.sku)}</td>
-              <td style="color:#02997A">+${i.qty_good}</td><td style="color:#E5484D">${i.qty_bad}</td>
+              <td style="color:#027A63">+${i.qty_good}</td><td style="color:#C81E2B">${i.qty_bad}</td>
               <td class="muted">${esc(i.note || "")}</td></tr>`).join("")}</table>` : ""}
           ${d.refunds.length ? `<h3 style="margin-top:10px">退款记录</h3>
             <table><tr><th>时间</th><th>金额</th><th>方式</th><th>备注</th></tr>
@@ -110,7 +110,7 @@
             <table><tr><th>时间</th><th>运单</th><th>明细</th><th>状态</th></tr>
             ${d.resends.map(r => `<tr><td class="muted">${r.time}</td><td>${esc(r.waybill)}</td>
               <td>${r.items.map(i => `<span class="pill">${esc(i.sku)} ×${i.qty}</span>`).join("")}
-                ${r.note ? `<div class="muted" style="color:#B77800">${esc(r.note)}</div>` : ""}</td>
+                ${r.note ? `<div class="muted" style="color:#92580A">${esc(r.note)}</div>` : ""}</td>
               <td>${asb(r.status)}</td></tr>`).join("")}</table>` : ""}
           ${d.returns.length ? `<h3 style="margin-top:10px">退货物流</h3>
             <table><tr><th>寄出时间</th><th>快递</th><th>运单</th><th>状态</th><th>到仓时间</th></tr>
@@ -258,7 +258,7 @@
         ${rs.rows.map(r => `<tr><td class="muted">${r.time}</td><td>${esc(r.rma_no)}</td>
           <td class="muted">${esc(r.type_label)}</td><td class="muted">${esc(r.buyer || "")}</td>
           <td>${r.items.map(i => `<span class="pill">${esc(i.sku)} ×${i.qty}</span>`).join("")}
-            ${r.note ? `<div class="muted" style="color:#B77800">${esc(r.note)}</div>` : ""}</td>
+            ${r.note ? `<div class="muted" style="color:#92580A">${esc(r.note)}</div>` : ""}</td>
           <td>${esc(r.waybill)}</td><td>${asb(r.status)}</td></tr>`).join("")}</table>
         ${rs.rows.length ? "" : '<div class="muted" style="padding:16px">暂无换发/补发记录。</div>'}</div>`;
   }
@@ -270,7 +270,7 @@
     return rows.map(r => `<div class="row" style="margin:6px 0">
       <span style="width:110px">${esc(keyF(r))}</span>
       <div style="flex:1;background:#EDF1FB;border-radius:6px;height:14px;overflow:hidden">
-        <div style="width:${(nF(r) / max * 100).toFixed(1)}%;height:100%;background:#02C39A"></div></div>
+        <div style="width:${(nF(r) / max * 100).toFixed(1)}%;height:100%;background:#027A63"></div></div>
       <span class="muted" style="width:80px;text-align:right">${nF(r)}${unit}</span></div>`).join("");
   }
 
@@ -294,23 +294,23 @@
         <div class="panel"><h3>按店铺售后率排行</h3>
           <table><tr><th>店铺</th><th>签收单</th><th>售后单</th><th>售后率</th></tr>
           ${st.by_shop.map(r => `<tr><td>${esc(r.shop)}</td><td>${r.delivered}</td><td>${r.tickets}</td>
-            <td style="color:${r.rate > 5 ? "#E5484D" : "#02997A"}"><b>${r.rate}%</b></td></tr>`).join("")}</table>
+            <td style="color:${r.rate > 5 ? "#C81E2B" : "#027A63"}"><b>${r.rate}%</b></td></tr>`).join("")}</table>
           ${st.by_shop.length ? "" : '<div class="muted" style="padding:14px">暂无数据</div>'}</div>
         <div class="panel"><h3>按 SKU 售后率排行（退货件数/签收件数）</h3>
           <table><tr><th>SKU</th><th>商品</th><th>签收件</th><th>售后件</th><th>售后率</th></tr>
           ${st.by_sku.map(r => `<tr><td>${esc(r.sku)}</td><td class="muted">${esc(r.name)}</td>
             <td>${r.sold}</td><td>${r.ret}</td>
-            <td style="color:${r.rate > 8 ? "#E5484D" : "#02997A"}"><b>${r.rate}%</b></td></tr>`).join("")}</table>
+            <td style="color:${r.rate > 8 ? "#C81E2B" : "#027A63"}"><b>${r.rate}%</b></td></tr>`).join("")}</table>
           ${st.by_sku.length ? "" : '<div class="muted" style="padding:14px">暂无数据</div>'}
           <h3 style="margin-top:12px">高风险买家（≥2 单售后，建议关注）</h3>
           <table><tr><th>买家</th><th>售后单数</th><th>累计退款</th></tr>
           ${sm.risk_buyers.map(r => `<tr><td>${esc(r.buyer)}</td><td>${r.n}</td>
-            <td style="color:#E5484D">${money(r.refunded)}</td></tr>`).join("")}</table>
+            <td style="color:#C81E2B">${money(r.refunded)}</td></tr>`).join("")}</table>
           ${sm.risk_buyers.length ? "" : '<div class="muted" style="padding:10px">暂无高频售后买家 ✓</div>'}</div>
       </div>
       <div class="grid2">
         <div class="panel"><h3>退款流水（共 ${rf.summary.n} 笔 · ${money(rf.summary.total)}）</h3>
-          <h3 style="margin-top:4px;font-size:12px;color:#9AA6C0">近 7 天退款金额</h3>
+          <h3 style="margin-top:4px;font-size:15px;color:#44546E">近 7 天退款金额</h3>
           ${barRows(rf.by_day.filter(d2 => d2.amount > 0).length ? rf.by_day : [],
                     r => r.day, r => r.amount, " 元")}
           <table><tr><th>时间</th><th>RMA</th><th>店铺 / 买家</th><th>类型</th><th>金额</th><th>备注</th></tr>
