@@ -22,7 +22,7 @@ async function channels_wizard() {
   const pf = d.rows.find((r) => r.key === sel);
   const step1 = `<div class="panel"><h3>第一步 · 选择平台</h3>
     <div class="cards">${d.rows.map((r) => `
-      <div class="card" style="cursor:pointer;${r.key === sel ? "outline:2px solid #02C39A" : ""}"
+      <div class="card" style="cursor:pointer;${r.key === sel ? "outline:2px solid #027A63" : ""}"
            onclick="channels_pick('${r.key}')">
         <div class="v">${esc(r.label)}</div>
         <div class="t">${esc(r.key)} 适配器${r.key === "mock" ? " · 演示" : ""}</div>
@@ -43,7 +43,7 @@ async function channels_wizard() {
         <input id="ch-name" placeholder="店铺名称" style="width:100%;margin:4px 0 10px"/></div>
     </div>
     ${pf.fields.map((f) => `<div><div class="muted">${esc(f.label)}${f.required ? " *" : ""}
-        <span style="color:#9AA6C0">（${esc(f.hint)}）</span></div>
+        <span style="color:#44546E">（${esc(f.hint)}）</span></div>
       <input id="ch-f-${esc(f.key)}" placeholder="${esc(f.key)}" style="width:100%;margin:4px 0 10px"/></div>`).join("")}
     <div class="row"><button class="btn mint" onclick="channels_save('${esc(pf.key)}')">保存并接入</button>
       <span class="muted" id="ch-msg"></span></div></div>`;
@@ -138,7 +138,7 @@ async function channels_monitor() {
         ${dd.series.length > 1 ? svgLine(dd.series) : '<div class="muted" style="padding:10px">采样不足，稍后再看。</div>'}
         <table><tr><th>采样时间</th><th>新增单量</th><th>失败</th><th>备注</th></tr>
         ${dd.samples.slice(-10).map((s) => `<tr><td class="muted">${esc(s.time)}</td><td>${s.fetched}</td>
-          <td style="color:${s.failed ? "#E5484D" : "#02997A"}">${s.failed}</td>
+          <td style="color:${s.failed ? "#C81E2B" : "#027A63"}">${s.failed}</td>
           <td class="muted">${esc(s.note)}</td></tr>`).join("")}</table></div>`;
     }
   }
@@ -155,7 +155,7 @@ async function channels_monitor() {
       <td><code>${esc(r.adapter)}</code></td>
       <td><b>${r.total_orders}</b></td><td>${r.orders_24h}</td><td class="muted">¥${r.gmv}</td>
       <td class="muted">${esc(r.last_order)}</td><td class="muted">${r.checks}</td>
-      <td style="color:${r.failed ? "#E5484D" : "#02997A"}">${r.failed}</td>
+      <td style="color:${r.failed ? "#C81E2B" : "#027A63"}">${r.failed}</td>
       <td class="muted">${esc(r.last_check)}</td>
       <td><button class="btn sm ghost" onclick="channels_showDetail(${r.shop_id})">趋势</button></td></tr>`).join("")}
     </table>
