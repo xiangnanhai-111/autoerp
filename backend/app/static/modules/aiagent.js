@@ -15,7 +15,7 @@ window.agent_setTab = (t) => { state.agent_tab = t; route(); };
 
 async function agent_home() {
   const d = await api("/aiagent/overview");
-  return `<div class="panel" style="border-left:4px solid #02C39A">
+  return `<div class="panel" style="border-left:4px solid #027A63">
       <h3>${esc(d.headline)}</h3>
       <p class="muted">决策引擎：${d.llm_available ? "claude-opus-5（已配置密钥）" : "规则引擎（配置 ANTHROPIC_API_KEY 后自动切换 claude-opus-5）"}
         · 自动化率 <b>${d.auto_rate}%</b>（无人干预完成的订单占比）
@@ -66,7 +66,7 @@ async function agent_runs() {
       <span class="badge b-${r.status === "DONE" ? "MATCHED" : r.status === "NEED_CONFIRM" ? "PENDING" : "HIGH"}">${esc(r.status)}</span>
       <div>${esc(r.summary)}</div>
       <details><summary class="muted">决策步骤（${r.steps.length}）</summary>
-        <pre style="font-size:11px;overflow:auto;max-height:300px">${esc(JSON.stringify(r.steps, null, 2))}</pre></details>
+        <pre style="font-size:15px;overflow:auto;max-height:300px">${esc(JSON.stringify(r.steps, null, 2))}</pre></details>
     </div>`).join("") || '<span class="muted">还没有运行记录</span>'}</div>`;
 }
 
@@ -80,7 +80,7 @@ async function agent_memory() {
     <table><tr><th>时间</th><th>类型</th><th>主题</th><th>内容</th><th></th></tr>
     ${d.rows.map((m) => `<tr><td>${esc(m.time)}</td><td>${esc(m.kind)}</td>
       <td><code>${esc(m.subject)}</code></td><td>${esc(m.content)}</td>
-      <td><a href="javascript:void(0)" style="color:#E5484D" onclick="agent_delMem(${m.id})">删</a></td></tr>`).join("")}
+      <td><a href="javascript:void(0)" style="color:#C81E2B" onclick="agent_delMem(${m.id})">删</a></td></tr>`).join("")}
     </table></div>`;
 }
 
