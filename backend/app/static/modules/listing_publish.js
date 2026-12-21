@@ -153,22 +153,19 @@ registerPage("listing_publish", "多平台铺货", "🚀", async () => {
     </div>
     <div class="card" style="margin:8px 0">
       <div class="muted">支持平台：</div>${plat} ${aliBadge}
-      <div class="muted" style="margin-top:6px">
-        链路：1688 货源 / 本地商品 → 标准化 listing → 各平台适配器（真实签名）→ 结果落库；
-        Amazon/Ozon 异步提交后每 60 秒自动轮询确认。失败任务可单店重试，不影响其他平台。
-      </div>
+
     </div>
 
     <div class="card" style="margin:8px 0">
-      <b>1688 一键直铺</b>
+      <div style="font-size:19px;font-weight:700">1688 一键直铺</div>
       <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">
-        <input id="ali-offer" placeholder="1688 商品ID" style="width:150px">
-        <input id="ali-shops" placeholder="目标店铺ID，逗号分隔" style="width:200px">
-        <input id="ali-markup" placeholder="加价倍数" value="2.5" style="width:90px">
-        <input id="ali-price" placeholder="固定售价(可选)" style="width:120px">
-        <input id="ali-currency" placeholder="币种 USD" style="width:90px">
-        <input id="ali-cat" placeholder='类目 {"ozon":"17028922"}' style="width:230px">
-        <input id="ali-images" placeholder="图片URL(可选，覆盖1688主图)" style="width:240px">
+        <input id="ali-offer" placeholder="1688 商品ID" style="width:180px">
+        <input id="ali-shops" placeholder="目标店铺ID，逗号分隔" style="width:260px">
+        <input id="ali-markup" placeholder="加价倍数" value="2.5" style="width:110px">
+        <input id="ali-price" placeholder="固定售价(可选)" style="width:150px">
+        <input id="ali-currency" placeholder="币种 USD" style="width:110px">
+        <input id="ali-cat" placeholder='类目 {"ozon":"17028922"}' style="width:260px">
+        <input id="ali-images" placeholder="图片URL(可选，覆盖1688主图)" style="width:280px">
         <button onclick="pub_preview1688()">预览转换</button>
         <button onclick="pub_from1688()">一键铺货</button>
       </div>
