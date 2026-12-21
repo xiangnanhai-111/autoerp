@@ -30,7 +30,7 @@ async function ferry_import() {
   const fresh = `<div class="cards">${d.rows.map((s) => `
     <div class="card"><div class="v">${esc(s.name)}</div>
       <div class="t">通道 ${esc(s.channel)} · 最近导入 ${esc(s.last_import)} ·
-        <span style="color:${s.stale ? "#E5484D" : "#02C39A"}">${esc(s.freshness)}</span>
+        <span style="color:${s.stale ? "#C81E2B" : "#027A63"}">${esc(s.freshness)}</span>
         · 累计订单 ${s.orders_total} · 待回传发货 ${s.pending_shipments}</div></div>`).join("")}</div>`;
   return `${fresh}<div class="panel"><h3>上传平台导出文件</h3>
     <div class="row" style="gap:10px;flex-wrap:wrap">
@@ -45,7 +45,7 @@ async function ferry_import() {
       <a href="javascript:void(0)" onclick="ferry_template()" class="muted">下载导入模板</a>
     </div>
     <div class="muted" style="margin:8px 0 4px">或直接粘贴 CSV 内容（Excel 里全选复制即可）：</div>
-    <textarea id="ferry-text" style="width:100%;min-height:140px;font-family:monospace;font-size:12px"
+    <textarea id="ferry-text" style="width:100%;min-height:140px;font-family:monospace;font-size:15px"
       placeholder="Номер отправления,Артикул,Количество,Ваша цена&#10;12345-0001-1,SKU-A001,2,199"></textarea>
     <div id="ferry-result" style="margin-top:10px"></div></div>`;
 }
@@ -66,7 +66,7 @@ window.ferry_template = () => {
 window.ferry_upload = async () => {
   const box = document.querySelector("#ferry-result");
   const csvText = document.querySelector("#ferry-text").value.trim();
-  if (!csvText) { box.innerHTML = '<span style="color:#E5484D">请先选择文件或粘贴内容</span>'; return; }
+  if (!csvText) { box.innerHTML = '<span style="color:#C81E2B">请先选择文件或粘贴内容</span>'; return; }
   box.innerHTML = "导入中…";
   const fileEl = document.querySelector("#ferry-file");
   const d = await api("/ferry/upload", { method: "POST", body: {
@@ -74,7 +74,7 @@ window.ferry_upload = async () => {
     kind: document.querySelector("#ferry-kind").value,
     filename: fileEl.files[0] ? fileEl.files[0].name : "",
     csv: csvText } });
-  if (!d.ok) { box.innerHTML = `<span style="color:#E5484D">${esc(d.msg || "导入失败")}</span>`; return; }
+  if (!d.ok) { box.innerHTML = `<span style="color:#C81E2B">${esc(d.msg || "导入失败")}</span>`; return; }
   const rows = (d.results || []).map((r) => `<tr>
       <td>${r.line || "-"}</td><td>${esc(r.platform_no || "-")}</td>
       <td>${r.ok ? '<span class="badge b-MATCHED">✓</span>' : '<span class="badge b-HIGH">✗</span>'}</td>
@@ -131,7 +131,7 @@ async function ferry_mapping() {
     <div class="tabs">${Object.keys(d.platforms).map((k) =>
       `<button class="${k === cur ? "on" : ""}" onclick="ferry_pickMap('${k}')">${k}${d.platforms[k].customized ? " ✎" : ""}</button>`).join("")}</div>
     <p class="muted">逻辑字段 → 平台导出文件里可能出现的表头别名（命中第一个即用，大小写不敏感）。</p>
-    <textarea id="ferry-map-json" style="width:100%;min-height:220px;font-family:monospace;font-size:12px">${esc(JSON.stringify(p.mapping, null, 2))}</textarea>
+    <textarea id="ferry-map-json" style="width:100%;min-height:220px;font-family:monospace;font-size:15px">${esc(JSON.stringify(p.mapping, null, 2))}</textarea>
     <div class="row" style="margin-top:8px">
       <button class="btn mint" onclick="ferry_saveMap('${cur}')">保存映射</button>
       <button class="btn" onclick="ferry_resetMap('${cur}')">恢复默认</button>
