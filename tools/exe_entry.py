@@ -43,7 +43,7 @@ def log(msg: str):
 def alert(msg: str):
     """无控制台环境下，用系统消息框告知失败原因。"""
     try:
-        ctypes.windll.user32.MessageBoxW(None, msg, "铺货系统", 0x10)
+        ctypes.windll.user32.MessageBoxW(None, msg, "跃航 ERP", 0x10)
     except Exception:
         pass
 
