@@ -19,15 +19,15 @@ const rbacMethodBadge = (m) => {
   const cls = { POST: "b-AUDITED", PUT: "b-SUGGESTED", DELETE: "b-EXCEPTION" }[m] || "b-NEW";
   return `<span class="badge ${cls}">${esc(m)}</span>`;
 };
-const rbacStatusColor = (code) => (code >= 400 ? "#E5484D" : code >= 300 ? "#B77800" : "#02997A");
+const rbacStatusColor = (code) => (code >= 400 ? "#C81E2B" : code >= 300 ? "#92580A" : "#027A63");
 
-const rbacSvg = (data, unit, color = "#02C39A", w = 560, h = 110) => {
+const rbacSvg = (data, unit, color = "#027A63", w = 560, h = 110) => {
   const max = Math.max(...data, 1), step = w / (data.length - 1 || 1);
   const pts = data.map((v, i) => `${(i * step).toFixed(1)},${(h - 14 - (v / max) * (h - 28)).toFixed(1)}`).join(" ");
   return `<svg viewBox="0 0 ${w} ${h}" style="width:100%">
     <polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2.5"/>
     <polyline points="0,${h - 14} ${w},${h - 14}" stroke="#E1E9F8" stroke-width="1"/>
-    <text x="2" y="12" font-size="10" fill="#9AA6C0">峰值 ${max} ${unit}</text></svg>`;
+    <text x="2" y="12" font-size="16" fill="#44546E">峰值 ${max} ${unit}</text></svg>`;
 };
 
 /* ---------------- Tab 1：用户管理 ---------------- */
@@ -180,7 +180,7 @@ const rbacAuditsTab = async (canWrite) => {
     ${d.rows.map(a => `<tr ${a.sensitive ? 'style="background:#FDF3F3"' : ""} title="客户端: ${esc(a.ua || "-")}">
       <td class="muted">${a.time}</td><td><b>${esc(a.user)}</b></td>
       <td>${rbacRoleBadge(a.role, a.role)}</td><td>${rbacMethodBadge(a.method)}</td>
-      <td ${a.sensitive ? 'style="color:#E5484D"' : ""}>${esc(a.path)}${a.sensitive ? ' <span class="badge b-EXCEPTION">敏感</span>' : ""}</td>
+      <td ${a.sensitive ? 'style="color:#C81E2B"' : ""}>${esc(a.path)}${a.sensitive ? ' <span class="badge b-EXCEPTION">敏感</span>' : ""}</td>
       <td style="color:${rbacStatusColor(a.status)}"><b>${a.status}</b></td>
       <td class="muted">${esc(a.ip)}</td><td class="muted">${esc(a.detail || "")}</td></tr>`).join("")}</table>
     ${d.rows.length ? "" : '<div class="muted" style="padding:14px">没有匹配的审计记录。</div>'}
@@ -198,14 +198,14 @@ const rbacLoginsTab = async (st) => {
   const lockedPanel = st.locked_list.length ? `
     <div class="panel"><h3>🔒 当前锁定中的账号（连续 5 次失败锁定 10 分钟）</h3>
     <table><tr><th>用户名</th><th>失败次数</th><th>剩余锁定</th><th>操作</th></tr>
-    ${st.locked_list.map(l => `<tr><td><b>${esc(l.username)}</b></td><td style="color:#E5484D">${l.fail_count}</td>
+    ${st.locked_list.map(l => `<tr><td><b>${esc(l.username)}</b></td><td style="color:#C81E2B">${l.fail_count}</td>
       <td>${l.remain} 秒</td><td><button class="btn sm ghost" onclick="rbac_unlock('${esc(l.username)}')">解锁</button></td></tr>`).join("")}</table></div>` : "";
   const topPanel = (st.top_fail_user.length || st.top_fail_ip.length) ? `
     <div class="grid2">
       <div class="panel"><h3>今日失败登录 TOP 用户</h3><table><tr><th>用户名</th><th>失败次数</th></tr>
-        ${st.top_fail_user.map(t => `<tr><td>${esc(t.k)}</td><td style="color:#E5484D">${t.n}</td></tr>`).join("")}</table></div>
+        ${st.top_fail_user.map(t => `<tr><td>${esc(t.k)}</td><td style="color:#C81E2B">${t.n}</td></tr>`).join("")}</table></div>
       <div class="panel"><h3>今日失败登录 TOP IP</h3><table><tr><th>IP</th><th>失败次数</th></tr>
-        ${st.top_fail_ip.map(t => `<tr><td>${esc(t.k)}</td><td style="color:#E5484D">${t.n}</td></tr>`).join("")}</table></div>
+        ${st.top_fail_ip.map(t => `<tr><td>${esc(t.k)}</td><td style="color:#C81E2B">${t.n}</td></tr>`).join("")}</table></div>
     </div>` : "";
   return `${lockedPanel}${topPanel}
     <div class="panel"><h3>🔑 登录历史（共 ${d.total} 条）</h3>
@@ -225,7 +225,7 @@ const rbacLoginsTab = async (st) => {
     ${d.rows.map(l => `<tr><td class="muted">${l.time}</td><td><b>${esc(l.username)}</b></td>
       <td class="muted">${esc(l.ip)}</td>
       <td>${l.success ? '<span class="badge b-DELIVERED">成功</span>' : '<span class="badge b-EXCEPTION">失败</span>'}</td>
-      <td class="${l.success ? "muted" : ""}" ${l.success ? "" : 'style="color:#E5484D"'}>${esc(l.reason)}</td></tr>`).join("")}</table>
+      <td class="${l.success ? "muted" : ""}" ${l.success ? "" : 'style="color:#C81E2B"'}>${esc(l.reason)}</td></tr>`).join("")}</table>
     <div class="pager"><span class="muted">共 ${d.total} 条</span>
       <button class="btn ghost sm" ${f.page <= 1 ? "disabled" : ""} onclick="rbac_lgPage(${f.page - 1})">上一页</button>
       <span>${f.page}</span>
@@ -238,7 +238,7 @@ registerPage("rbac", "用户与审计", "🔐", async () => {
   window.rbacMe = me;
   if (st && st.ok === false) {
     return `<div class="topbar"><div><h1>用户与审计</h1><div class="sub">RBAC 多用户 · 权限矩阵 · 操作审计 · 登录安全</div></div></div>
-      <div class="panel"><p style="color:#E5484D">⛔ ${esc(st.msg || "当前角色无本模块访问权限")}</p></div>`;
+      <div class="panel"><p style="color:#C81E2B">⛔ ${esc(st.msg || "当前角色无本模块访问权限")}</p></div>`;
   }
   const canWrite = !!(me.perms && me.perms.rbac && me.perms.rbac.write);
   const tabs = [["users", "👤 用户管理"], ["perms", "🧩 角色权限矩阵"], ["audits", "📜 审计日志"], ["logins", "🔑 登录历史"]];
@@ -263,7 +263,7 @@ registerPage("rbac", "用户与审计", "🔐", async () => {
     </div>
     <div class="grid2">
       <div class="panel"><h3>近 24 小时写操作趋势</h3>${rbacSvg(st.series_ops, "次/小时")}</div>
-      <div class="panel"><h3>近 24 小时失败登录趋势</h3>${rbacSvg(st.series_fail, "次/小时", "#E5484D")}</div>
+      <div class="panel"><h3>近 24 小时失败登录趋势</h3>${rbacSvg(st.series_fail, "次/小时", "#C81E2B")}</div>
     </div>
     <div class="tabs">${tabs.map(([k, v]) => `<button class="${rbacState.tab === k ? "on" : ""}" onclick="rbac_setTab('${k}')">${v}</button>`).join("")}</div>
     ${body}`;
