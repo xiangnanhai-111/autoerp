@@ -41,9 +41,9 @@ async function s1688LinkTab() {
       <td><a href="${esc(l.url)}" target="_blank" class="muted">#${esc(l.offer_id)}</a>
         ${l.is_primary ? '<span class="pill">主推</span>' : ""}</td>
       <td>${esc(l.supplier)}</td>
-      <td>¥${l.cost}${l.last_price && l.last_price !== l.cost ? `<div class="muted" style="color:#E5484D">现报 ¥${l.last_price}</div>` : ""}</td>
+      <td>¥${l.cost}${l.last_price && l.last_price !== l.cost ? `<div class="muted" style="color:#C81E2B">现报 ¥${l.last_price}</div>` : ""}</td>
       <td>${l.moq}</td><td class="muted">${l.score}</td>
-      <td style="color:${l.margin_pct < 15 ? "#E5484D" : "#02997A"}">${l.margin_pct}%</td>
+      <td style="color:${l.margin_pct < 15 ? "#C81E2B" : "#027A63"}">${l.margin_pct}%</td>
       <td>${s1688Badge(l.status)}${l.checked ? `<div class="muted">${l.checked} 巡检</div>` : ""}</td>
       <td>${l.enabled ? `${l.is_primary ? "" : `<button class="btn sm ghost" onclick="s1688_primary(${l.id})">设主推</button>`}
            <button class="btn sm ghost" onclick="s1688_refresh(${l.id})">刷新报价</button>
@@ -77,13 +77,13 @@ async function s1688LinkTab() {
 /* ---------------- tab2：采购流转看板（六状态泳道） ---------------- */
 function s1688Card(f) {
   return `<div style="background:#fff;border:1px solid #E1E9F8;border-radius:8px;padding:8px;margin-bottom:8px">
-    <div class="row" style="gap:6px"><b style="font-size:12px">${esc(f.sku)}</b>
-      <span class="muted" style="font-size:11px">×${f.qty}</span><span class="spacer"></span>
-      <span class="muted" style="font-size:11px">¥${f.amount}</span></div>
-    <div class="muted" style="font-size:11px">${esc(f.platform_no || "-")}</div>
-    ${f.ali_order_id ? `<div class="muted" style="font-size:11px">1688: ${esc(f.ali_order_id)}</div>` : ""}
-    ${f.cn_tracking_no ? `<div class="muted" style="font-size:11px">快递: ${esc(f.cn_tracking_no)}</div>` : ""}
-    ${f.exception ? `<div style="font-size:11px;color:#E5484D">⚠ ${esc(f.exception)}</div>` : ""}
+    <div class="row" style="gap:6px"><b style="font-size:15px">${esc(f.sku)}</b>
+      <span class="muted" style="font-size:15px">×${f.qty}</span><span class="spacer"></span>
+      <span class="muted" style="font-size:15px">¥${f.amount}</span></div>
+    <div class="muted" style="font-size:15px">${esc(f.platform_no || "-")}</div>
+    ${f.ali_order_id ? `<div class="muted" style="font-size:15px">1688: ${esc(f.ali_order_id)}</div>` : ""}
+    ${f.cn_tracking_no ? `<div class="muted" style="font-size:15px">快递: ${esc(f.cn_tracking_no)}</div>` : ""}
+    ${f.exception ? `<div style="font-size:15px;color:#C81E2B">⚠ ${esc(f.exception)}</div>` : ""}
     <div class="row" style="margin-top:6px;gap:4px">
       ${f.status !== "OUTBOUND" ? `<button class="btn sm mint" onclick="s1688_adv(${f.id})">推进 →</button>` : ""}
       <button class="btn sm ghost" onclick="s1688_detail(${f.id})">明细</button>
@@ -96,10 +96,10 @@ async function s1688BoardTab(s) {
   const [b, sm] = await Promise.all([api("/s1688/board"), api("/s1688/summary")]);
   const lanes = b.lanes.map(l => `
     <div style="flex:1;min-width:150px;background:#F4F7FD;border-radius:10px;padding:8px">
-      <div class="row" style="margin-bottom:8px"><b style="font-size:12px">${S1688_LANE_LABEL[l.status]}</b>
+      <div class="row" style="margin-bottom:8px"><b style="font-size:15px">${S1688_LANE_LABEL[l.status]}</b>
         <span class="spacer"></span><span class="pill">${l.count}</span></div>
       ${l.rows.map(s1688Card).join("") ||
-        '<div class="muted" style="font-size:11px;padding:6px">空</div>'}
+        '<div class="muted" style="font-size:15px;padding:6px">空</div>'}
     </div>`).join("");
   return `<div class="panel">
     <div class="row"><h3>采购流转看板</h3>
@@ -117,7 +117,7 @@ async function s1688BoardTab(s) {
         <div class="row" style="margin-top:6px">
           <span class="pill">累计采购 ${sm.total.n} 单 / ¥${sm.total.amount}</span>
           <span class="pill">已国际发货 ${sm.outbound.n} 单</span>
-          ${sm.manual_pending.n ? `<span class="pill" style="color:#B77800">待人工下单 ${sm.manual_pending.n} 单 / ¥${sm.manual_pending.amount}</span>` : '<span class="pill">无人工积压 ✓</span>'}</div></div>
+          ${sm.manual_pending.n ? `<span class="pill" style="color:#92580A">待人工下单 ${sm.manual_pending.n} 单 / ¥${sm.manual_pending.amount}</span>` : '<span class="pill">无人工积压 ✓</span>'}</div></div>
       <div class="panel"><h3>供应商采购汇总</h3>
         <table><tr><th>供应商</th><th>单数</th><th>件数</th><th>金额</th></tr>
         ${sm.by_supplier.map(r => `<tr><td>${esc(r.supplier)}</td><td>${r.n}</td>
@@ -148,8 +148,8 @@ async function s1688WhTab() {
     <table><tr><th>SKU / 商品</th><th>待质检</th><th>合格区</th><th>合计</th><th>更新时间</th></tr>
     ${d.rows.map(r => `<tr>
       <td>${esc(r.sku)}<div class="muted">${esc(r.pname)}</div></td>
-      <td>${r.pending ? `<b style="color:#B77800">${r.pending}</b>` : '<span class="muted">0</span>'}</td>
-      <td>${r.passed ? `<b style="color:#02997A">${r.passed}</b>` : '<span class="muted">0</span>'}</td>
+      <td>${r.pending ? `<b style="color:#92580A">${r.pending}</b>` : '<span class="muted">0</span>'}</td>
+      <td>${r.passed ? `<b style="color:#027A63">${r.passed}</b>` : '<span class="muted">0</span>'}</td>
       <td><b>${r.total}</b></td><td class="muted">${r.updated}</td>
     </tr>`).join("")}</table>
     ${d.rows.length ? "" : '<div class="muted" style="padding:16px">中转仓暂无库存：1688 采购到货后自动入库。</div>'}</div>`;
@@ -157,7 +157,7 @@ async function s1688WhTab() {
     <table><tr><th>时间</th><th>SKU</th><th>分区</th><th>变动</th><th>关联</th></tr>
     ${d.logs.map(l => `<tr><td class="muted">${l.time}</td><td>${esc(l.sku)}</td>
       <td>${s1688Badge(l.qc_status)}</td>
-      <td style="color:${l.delta < 0 ? "#E5484D" : "#02997A"}">${l.delta > 0 ? "+" : ""}${l.delta}</td>
+      <td style="color:${l.delta < 0 ? "#C81E2B" : "#027A63"}">${l.delta > 0 ? "+" : ""}${l.delta}</td>
       <td class="muted">${esc(l.ref)}</td></tr>`).join("")}</table></div>`;
   return qcPanel + stock + logs;
 }
