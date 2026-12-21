@@ -55,7 +55,7 @@ async function notifyRenderInbox() {
         <span class="tm">${m.time}</span>
         <div style="flex:1">
           <div class="row">
-            ${m.unread ? '<span class="pill" style="background:#FDECEC;color:#E5484D">未读</span>' : ""}
+            ${m.unread ? '<span class="pill" style="background:#FDECEC;color:#C81E2B">未读</span>' : ""}
             ${notifyBadge(m.level, NOTIFY_LV)}
             <b>${esc(m.title)}</b>
             ${m.agg_count > 1 ? `<span class="pill">聚合 ×${m.agg_count}</span>` : ""}
@@ -137,10 +137,10 @@ async function notifyRenderChannels() {
   const [d, st, hl] = await Promise.all([api("/notify/channels"), api("/notify/settings"), api("/notify/channels/health")]);
   const health = Object.fromEntries(hl.rows.map(h => [h.id, h]));
   const dot = (h) => !h ? "" : h.state === "ok"
-    ? '<span title="正常" style="color:#02C39A">●</span>'
+    ? '<span title="正常" style="color:#027A63">●</span>'
     : h.state === "degraded"
-      ? `<span title="近1小时降级 ${h.recent_fail} 条${h.backoff_left ? `，退避 ${h.backoff_left}s` : ""}" style="color:#E5484D">●</span>`
-      : '<span title="已停用" style="color:#9AA6C0">●</span>';
+      ? `<span title="近1小时降级 ${h.recent_fail} 条${h.backoff_left ? `，退避 ${h.backoff_left}s` : ""}" style="color:#C81E2B">●</span>`
+      : '<span title="已停用" style="color:#44546E">●</span>';
   return `<div class="panel"><h3>通知渠道</h3>
     <table><tr><th>渠道</th><th>类型</th><th>配置（config_json）</th><th>发送/降级</th><th>状态</th><th>操作</th></tr>
     ${d.rows.map(c => `<tr>
@@ -148,8 +148,8 @@ async function notifyRenderChannels() {
         <div class="muted">创建于 ${c.created}${health[c.id] && health[c.id].last_sent ? ` · 最近成功 ${health[c.id].last_sent}` : ""}</div></td>
       <td><span class="pill">${esc(c.type_label)}</span></td>
       <td>${c.ctype === "inbox" ? '<span class="muted">无需配置，直接投递收件箱</span>'
-          : `<textarea id="notify-cfg-${c.id}" style="width:100%;min-height:56px;font-size:12px">${esc(c.config_json)}</textarea>`}</td>
-      <td class="muted">${c.sent} / <span style="color:${c.degraded ? "#E5484D" : "inherit"}">${c.degraded}</span></td>
+          : `<textarea id="notify-cfg-${c.id}" style="width:100%;min-height:56px;font-size:15px">${esc(c.config_json)}</textarea>`}</td>
+      <td class="muted">${c.sent} / <span style="color:${c.degraded ? "#C81E2B" : "inherit"}">${c.degraded}</span></td>
       <td>${c.enabled ? '<span class="badge b-DELIVERED">已启用</span>' : '<span class="badge b-CANCELLED">已停用</span>'}</td>
       <td>${c.ctype !== "inbox" ? `<button class="btn sm" onclick="notify_saveChannel(${c.id})">保存</button>` : ""}
         <button class="btn sm mint" onclick="notify_testChannel(${c.id})">发送测试</button>
@@ -208,7 +208,7 @@ async function notifyRenderLogs() {
   return `<div class="grid2">
     <div class="panel"><h3>近 7 天发送趋势（成功投递）</h3>${svgLine(st.days.map(x => x.sent))}
       <div class="row" style="margin-top:6px">${st.days.map(x =>
-        `<span class="pill">${x.date}: ${x.sent}${x.degraded ? `<span style="color:#E5484D">/${x.degraded}降</span>` : ""}</span>`).join("")}</div></div>
+        `<span class="pill">${x.date}: ${x.sent}${x.degraded ? `<span style="color:#C81E2B">/${x.degraded}降</span>` : ""}</span>`).join("")}</div></div>
     <div class="panel"><h3>渠道与事件分布</h3>
       <div style="margin-bottom:8px">${st.by_channel.map(c =>
         `<span class="pill">${esc(c.name || "-")}：${c.sent}/${c.n}</span>`).join("") || '<span class="muted">暂无数据</span>'}</div>
@@ -231,9 +231,9 @@ async function notifyRenderLogs() {
       <td>${esc(m.receiver)}</td>
       <td style="max-width:340px">${esc(m.title)}${m.agg_count > 1 ? ` <span class="pill">×${m.agg_count}</span>` : ""}
         ${m.rendered && m.ctype !== "inbox" ? `<details><summary class="muted" style="cursor:pointer">查看报文</summary>
-          <pre style="white-space:pre-wrap;font-size:11px;background:#F6F8FD;padding:6px;border-radius:6px">${esc(m.rendered)}</pre></details>`
+          <pre style="white-space:pre-wrap;font-size:15px;background:#F6F8FD;padding:6px;border-radius:6px">${esc(m.rendered)}</pre></details>`
         : `<div class="muted">${esc(m.body)}</div>`}
-        ${m.fail_reason ? `<div class="muted" style="color:#E5484D">${esc(m.fail_reason)}${m.retries ? `（已试 ${m.retries} 次）` : ""}</div>` : ""}</td>
+        ${m.fail_reason ? `<div class="muted" style="color:#C81E2B">${esc(m.fail_reason)}${m.retries ? `（已试 ${m.retries} 次）` : ""}</div>` : ""}</td>
       <td>${notifyBadge(m.status)}</td>
       <td>${["DEGRADED", "FAILED", "DELAYED"].includes(m.status)
         ? `<button class="btn sm mint" onclick="notify_retry(${m.id})">重试</button>` : ""}</td></tr>`).join("")}
@@ -392,7 +392,7 @@ window.notify_updateBadge = async () => {
     const d = await api("/notify/unread_count");
     const a = document.querySelector('a[data-p="notify"]');
     if (!a) return;
-    a.innerHTML = `🔔 通知中心${d.unread ? ` <span style="background:#E5484D;color:#fff;border-radius:9px;padding:0 6px;font-size:11px">${d.unread > 99 ? "99+" : d.unread}</span>` : ""}`;
+    a.innerHTML = `🔔 通知中心${d.unread ? ` <span style="background:#C81E2B;color:#fff;border-radius:9px;padding:0 6px;font-size:15px">${d.unread > 99 ? "99+" : d.unread}</span>` : ""}`;
   } catch (e) { /* 未登录等场景静默 */ }
 };
 setTimeout(notify_updateBadge, 1200);
