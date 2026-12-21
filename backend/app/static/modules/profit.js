@@ -13,24 +13,24 @@ registerPage("profit", "利润真相", "💰", async () => {
 }, { order: 6, noRefresh: true });
 
 window.profit_setTab = (t) => { state.profit_tab = t; route(); };
-const pMoney = (v) => `<b style="color:${v < 0 ? "#E5484D" : "#02C39A"}">¥${(+v).toFixed(2)}</b>`;
+const pMoney = (v) => `<b style="color:${v < 0 ? "#C81E2B" : "#027A63"}">¥${(+v).toFixed(2)}</b>`;
 
 /* ---------------- 1. 总览 ---------------- */
 async function profit_overview() {
   const days = state.profit_days || 30;
   const d = await api(`/profit/overview?days=${days}`);
-  const hero = d.hero ? `<div class="panel" style="border-left:4px solid #E5484D">
-      <h3 style="color:#E5484D">🚨 ${esc(d.hero.headline)}</h3>
+  const hero = d.hero ? `<div class="panel" style="border-left:4px solid #C81E2B">
+      <h3 style="color:#C81E2B">🚨 ${esc(d.hero.headline)}</h3>
       <p class="muted">${d.hero.units} 件 · 每件 -¥${d.hero.unit_loss.toFixed(2)} ·
         <a href="javascript:void(0)" onclick="profit_openSku('${esc(d.hero.sku)}')">点开看这笔亏损是怎么算出来的 →</a></p></div>`
     : `<div class="panel"><h3>✅ 近 ${days} 天没有整体亏损的 SKU</h3></div>`;
   const warn = d.warnings.length
-    ? `<div class="panel" style="border-left:4px solid #B77800"><b>数据完整度提醒</b>
+    ? `<div class="panel" style="border-left:4px solid #92580A"><b>数据完整度提醒</b>
        <div class="muted">${d.warnings.map(esc).join("<br>")}</div></div>` : "";
   const bd = d.cost_breakdown;
   const cards = `<div class="cards">
     <div class="card"><div class="v">¥${d.total.revenue.toFixed(0)}</div><div class="t">回款（近${days}天 · ${d.total.orders} 行 ${d.total.units} 件）</div></div>
-    <div class="card"><div class="v" style="color:${d.total.profit < 0 ? "#E5484D" : "#02C39A"}">¥${d.total.profit.toFixed(0)}</div><div class="t">真实净利 · 利润率 ${d.total.margin_pct}%</div></div>
+    <div class="card"><div class="v" style="color:${d.total.profit < 0 ? "#C81E2B" : "#027A63"}">¥${d.total.profit.toFixed(0)}</div><div class="t">真实净利 · 利润率 ${d.total.margin_pct}%</div></div>
     ${Object.entries(bd).map(([k, v]) => `<div class="card"><div class="v">¥${(+v).toFixed(0)}</div>
       <div class="t">${esc(d.cost_labels[k] || k)}</div></div>`).join("")}</div>`;
   const rows = d.skus.map((s) => `<tr style="cursor:pointer" onclick="profit_openSku('${esc(s.sku)}')">
@@ -94,7 +94,7 @@ window.profit_doReverse = async () => {
   const d = await api("/profit/reverse", { method: "POST", body: {
     sku: document.querySelector("#pr-sku").value.trim(),
     target_margin_pct: +document.querySelector("#pr-margin").value } });
-  if (!d.ok) { box.innerHTML = `<span style="color:#E5484D">${esc(d.msg)}</span>`; return; }
+  if (!d.ok) { box.innerHTML = `<span style="color:#C81E2B">${esc(d.msg)}</span>`; return; }
   box.innerHTML = `<p>单件真实成本 <b>¥${d.unit_cost}</b>
     <span class="muted">（${esc(d.cost_basis.purchase)}；${esc(d.cost_basis.freight)}${d.cost_basis.return_loss ? "；" + esc(d.cost_basis.return_loss) : ""}）</span></p>
     <div class="cards">${d.markets.map((m) => m.ok ? `<div class="card">
@@ -122,7 +122,7 @@ async function profit_import() {
       <button class="btn" onclick="profit_syncErp()">从 ERP 订单同步</button>
       <button class="btn" onclick="profit_rebuild()">全量重算</button></div>
     <div class="muted" style="margin:6px 0">${PROFIT_KINDS.map(([k, v, c]) => `<b>${v}</b>：${esc(c)}`).join("<br>")}</div>
-    <textarea id="pi-text" style="width:100%;min-height:130px;font-family:monospace;font-size:12px"
+    <textarea id="pi-text" style="width:100%;min-height:130px;font-family:monospace;font-size:15px"
       placeholder="platform_no,sku,qty,gross,currency,commission,fee,settled_day&#10;OZ-1001,SKU-B301,2,1100,RUB,137.5,16.5,2026-07-20"></textarea>
     <div id="pi-result" style="margin-top:10px"></div></div>`;
 }
@@ -141,10 +141,10 @@ window.profit_doImport = async () => {
   const box = document.querySelector("#pi-result");
   const d = await api(`/profit/import/${document.querySelector("#pi-kind").value}`, {
     method: "POST", body: { csv: document.querySelector("#pi-text").value } });
-  if (!d.ok) { box.innerHTML = `<span style="color:#E5484D">${esc(d.msg)}</span>`; return; }
+  if (!d.ok) { box.innerHTML = `<span style="color:#C81E2B">${esc(d.msg)}</span>`; return; }
   box.innerHTML = `<p><b>${d.ok_n}/${d.total}</b> 行入库，已重算 ${d.rebuilt} 张账单行。</p>` +
     (d.results.some((r) => !r.ok) ? `<table><tr><th>行</th><th>结果</th></tr>${d.results.filter((r) => !r.ok)
-      .map((r) => `<tr><td>${r.line}</td><td style="color:#E5484D">${esc(r.msg)}</td></tr>`).join("")}</table>` : "");
+      .map((r) => `<tr><td>${r.line}</td><td style="color:#C81E2B">${esc(r.msg)}</td></tr>`).join("")}</table>` : "");
 };
 window.profit_syncErp = async () => {
   const d = await api("/profit/sync_erp", { method: "POST", body: {} });
