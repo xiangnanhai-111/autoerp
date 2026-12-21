@@ -63,7 +63,7 @@ async function products_tabList() {
         <td>${p.spu_code ? `<div class="muted">${esc(p.spu_code)}</div>` : '<span class="muted">-</span>'}${products_specs(p.specs)}</td>
         <td>${esc(p.category || "-")}${p.brand ? `<div class="muted">${esc(p.brand)}</div>` : ""}</td>
         <td class="muted">¥${p.cost} / ¥${p.price}</td>
-        <td><b style="color:${p.available > 0 ? "#02997A" : "#E5484D"}">${p.available}</b></td>
+        <td><b style="color:${p.available > 0 ? "#027A63" : "#C81E2B"}">${p.available}</b></td>
         <td>${p.mapped_n >= d.shop_n ? '<span class="badge b-DELIVERED">全映射</span>' : `<span class="badge b-EXCEPTION">${p.mapped_n}/${d.shop_n}</span>`}</td>
         <td class="muted">${p.on_n} 家上架</td>
         <td><button class="btn sm ghost" onclick="products_editSku(${p.id},${p.price},${p.cost})">改价</button></td></tr>`).join("")}
@@ -110,7 +110,7 @@ async function products_tabList() {
         ${st.by_cat.map(c => `<div class="row" style="padding:3px 0">
           <span style="min-width:70px">${esc(c.name)}</span>
           <div style="flex:1;background:#EDF1FB;border-radius:6px;height:14px;overflow:hidden">
-            <div style="width:${Math.round(c.sku_n * 100 / maxCat)}%;height:100%;background:#02C39A"></div></div>
+            <div style="width:${Math.round(c.sku_n * 100 / maxCat)}%;height:100%;background:#027A63"></div></div>
           <b style="min-width:40px;text-align:right">${c.sku_n}</b></div>`).join("")}
         <div class="muted" style="margin-top:6px">全部 SKU：${st.total}</div>
       </div>
@@ -120,7 +120,7 @@ async function products_tabList() {
         <table><tr><th>店铺</th><th>已映射</th><th>覆盖率</th></tr>
         ${st.coverage.map(c => `<tr><td>${esc(c.shop)} <span class="muted">${esc(c.name)}</span></td>
           <td>${c.mapped} / ${c.total}</td>
-          <td><b style="color:${c.pct >= 100 ? "#02997A" : "#B77800"}">${c.pct}%</b></td></tr>`).join("")}
+          <td><b style="color:${c.pct >= 100 ? "#027A63" : "#92580A"}">${c.pct}%</b></td></tr>`).join("")}
         </table>
       </div>
     </div>
@@ -137,7 +137,7 @@ async function products_tabList() {
         <table><tr><th>SKU</th><th>规格</th><th>成本 / 售价</th><th>可售</th></tr>
         ${spuOpen.skus.map(k => `<tr><td>${esc(k.sku)}</td><td>${products_specs(k.specs)}</td>
           <td class="muted">¥${k.cost} / ¥${k.price}</td>
-          <td><b style="color:${k.available > 0 ? "#02997A" : "#E5484D"}">${k.available}</b></td></tr>`).join("")}
+          <td><b style="color:${k.available > 0 ? "#027A63" : "#C81E2B"}">${k.available}</b></td></tr>`).join("")}
         </table>` : ""}
     </div>`;
 }
@@ -244,7 +244,7 @@ async function products_tabBom() {
           <td>${esc(b.name)}<div class="muted">¥${b.price}</div></td>
           <td>${b.items.map(i => `<div class="muted">${esc(i.sku)} ×${i.qty}
             <span class="pill">成分可售 ${i.avail}</span></div>`).join("")}</td>
-          <td><b style="color:${b.available > 0 ? "#02997A" : "#E5484D"}">${b.available}</b></td>
+          <td><b style="color:${b.available > 0 ? "#027A63" : "#C81E2B"}">${b.available}</b></td>
           <td><button class="btn sm ghost" onclick="products_editBom(${b.id},'${esc(b.sku)}')">改配方</button>
             <button class="btn sm red" onclick="products_delBom(${b.id})">删除</button></td></tr>`).join("")}
         </table>${d.rows.length ? "" : '<div class="muted" style="padding:14px">暂无组合装</div>'}
@@ -377,7 +377,7 @@ window.products_bindBatch = async () => {
   $("#pd-map-result").innerHTML = `<div class="muted" style="margin-top:8px">成功 ${r.ok_n}/${r.total}</div>
     <table><tr><th>行</th><th>SKU</th><th>结果</th></tr>
     ${r.results.map(t => `<tr><td>${t.line}</td><td>${esc(t.sku)}</td>
-      <td style="color:${t.ok ? "#02997A" : "#E5484D"}">${t.ok ? "✓" : "✗"} ${esc(t.msg)}</td></tr>`).join("")}</table>`;
+      <td style="color:${t.ok ? "#027A63" : "#C81E2B"}">${t.ok ? "✓" : "✗"} ${esc(t.msg)}</td></tr>`).join("")}</table>`;
 };
 window.products_toggleListing = async (pid, sid, action) => {
   const r = await api("/products/listing/set", { method: "POST", body: { product_id: pid, shop_id: sid, action } });
@@ -414,9 +414,9 @@ window.products_import = async () => {
   if (!text) return alert("请粘贴 CSV 内容");
   const r = await api("/products/import", { method: "POST",
     body: { csv: text, update_existing: $("#pd-imp-upd").checked } });
-  if (!r.ok) { $("#pd-imp-result").innerHTML = `<div style="color:#E5484D;margin-top:8px">${esc(r.msg)}</div>`; return; }
+  if (!r.ok) { $("#pd-imp-result").innerHTML = `<div style="color:#C81E2B;margin-top:8px">${esc(r.msg)}</div>`; return; }
   $("#pd-imp-result").innerHTML = `<div class="muted" style="margin-top:8px">导入完成：成功 ${r.ok_n}/${r.total} 行</div>
     <table><tr><th>行号</th><th>SKU</th><th>结果</th></tr>
     ${r.results.map(t => `<tr><td>${t.line}</td><td>${esc(t.sku)}</td>
-      <td style="color:${t.ok ? "#02997A" : "#E5484D"}">${t.ok ? "✓" : "✗"} ${esc(t.msg)}</td></tr>`).join("")}</table>`;
+      <td style="color:${t.ok ? "#027A63" : "#C81E2B"}">${t.ok ? "✓" : "✗"} ${esc(t.msg)}</td></tr>`).join("")}</table>`;
 };
