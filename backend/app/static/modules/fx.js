@@ -8,8 +8,8 @@ const fxBadge = (s) => {
   const [cls, txt] = FX_ST[s] || [s, s];
   return `<span class="badge b-${cls}">${txt}</span>`;
 };
-const FX_COLORS = { commission: "#E5484D", payment: "#B77800", fulfill: "#8E4EC6",
-  freight: "#1E2761", buffer: "#9AA6C0", cost: "#C46A4A", net: "#02C39A" };
+const FX_COLORS = { commission: "#C81E2B", payment: "#92580A", fulfill: "#8E4EC6",
+  freight: "#0B5FA5", buffer: "#44546E", cost: "#C46A4A", net: "#027A63" };
 
 const fxN = (v, d = 2) => Number(v ?? 0).toFixed(d);
 const fxVal = (id) => (document.querySelector(id) ? document.querySelector(id).value : "");
@@ -33,11 +33,11 @@ function fxCurve(points, w = 560, h = 150) {
   return `<svg viewBox="0 0 ${w} ${h}" style="width:100%">
     <polyline points="0,${y(max)} ${w},${y(max)}" stroke="#E1E9F8" stroke-width="1" stroke-dasharray="4 4"/>
     <polyline points="0,${y(min)} ${w},${y(min)}" stroke="#E1E9F8" stroke-width="1" stroke-dasharray="4 4"/>
-    <polyline points="${pts}" fill="none" stroke="#02C39A" stroke-width="2.5"/>
-    <circle cx="${w}" cy="${y(last.rate)}" r="3.5" fill="#1E2761"/>
-    <text x="2" y="12" font-size="10" fill="#9AA6C0">高 ${max}</text>
-    <text x="2" y="${h - 6}" font-size="10" fill="#9AA6C0">低 ${min}</text>
-    <text x="${w - 4}" y="12" font-size="11" text-anchor="end" fill="#1E2761">最新 ${last.rate}（${esc(last.time)}）</text>
+    <polyline points="${pts}" fill="none" stroke="#027A63" stroke-width="2.5"/>
+    <circle cx="${w}" cy="${y(last.rate)}" r="3.5" fill="#0B5FA5"/>
+    <text x="2" y="12" font-size="16" fill="#44546E">高 ${max}</text>
+    <text x="2" y="${h - 6}" font-size="16" fill="#44546E">低 ${min}</text>
+    <text x="${w - 4}" y="12" font-size="15" text-anchor="end" fill="#0B5FA5">最新 ${last.rate}（${esc(last.time)}）</text>
   </svg>`;
 }
 
@@ -51,7 +51,7 @@ async function fxTabRates() {
   const cards = `<div class="cards">${rt.rows.map(r => `
     <div class="card"><div class="v">${r.rate}</div>
       <div class="t">${esc(r.pair)} · ${esc(r.source)}
-        <span style="color:${r.change_pct >= 0 ? "#02997A" : "#E5484D"}">${r.change_pct >= 0 ? "▲" : "▼"}${Math.abs(r.change_pct)}%</span>
+        <span style="color:${r.change_pct >= 0 ? "#027A63" : "#C81E2B"}">${r.change_pct >= 0 ? "▲" : "▼"}${Math.abs(r.change_pct)}%</span>
         <div class="muted">${esc(r.time)} <button class="btn sm ghost" onclick="fx_setRate('${esc(r.pair)}',${r.rate})">改</button></div>
       </div></div>`).join("")}</div>`;
 
@@ -71,7 +71,7 @@ async function fxTabRates() {
     ${sm.rows.map(s => `<tr><td><b>${esc(s.pair)}</b></td>
       <td>${s.avg7 ?? "-"}</td><td>${s.avg30}</td>
       <td class="muted">${s.lo30} ~ ${s.hi30}</td>
-      <td><span class="pill" style="${s.vol_pct > 1 ? "color:#E5484D" : ""}">${s.vol_pct}%</span></td>
+      <td><span class="pill" style="${s.vol_pct > 1 ? "color:#C81E2B" : ""}">${s.vol_pct}%</span></td>
       <td>${s.alert ? `[${s.alert.low}, ${s.alert.high}] 破位写哨兵告警` : '<span class="muted">未设置</span>'}</td>
       <td><button class="btn sm ghost" onclick="fx_rateAlert('${esc(s.pair)}',${s.alert ? s.alert.low : ""},${s.alert ? s.alert.high : ""})">${s.alert ? "改预警" : "设预警"}</button>
         ${s.alert ? `<button class="btn sm red" onclick="fx_rateAlertDel('${esc(s.pair)}')">删</button>` : ""}</td></tr>`).join("")}</table>
@@ -89,7 +89,7 @@ async function fxTabRates() {
     <table><tr><th>订单</th><th>店铺</th><th>币种</th><th>订单时点汇率</th><th>折算GMV(CNY)</th><th>折算费用(CNY)</th><th>利润(CNY口径)</th><th>折算时间</th></tr>
     ${ofx.rows.map(o => `<tr><td class="muted">${esc(o.platform_no)}</td><td>${esc(o.shop_name)}</td>
       <td>${esc(o.currency)}</td><td>${o.rate}</td><td>¥${fxN(o.amount_cny)}</td><td class="muted">¥${fxN(o.fee_cny)}</td>
-      <td style="color:${o.profit_cny < 0 ? "#E5484D" : "#02997A"}"><b>¥${fxN(o.profit_cny)}</b></td>
+      <td style="color:${o.profit_cny < 0 ? "#C81E2B" : "#027A63"}"><b>¥${fxN(o.profit_cny)}</b></td>
       <td class="muted">${esc(o.created)}</td></tr>`).join("")}</table>
     ${ofx.rows.length ? "" : '<div class="muted" style="padding:14px">暂无折算记录：等待跨境店铺订单完成财务核算后，JOB 每 30 秒自动折算。</div>'}</div>`;
 
@@ -183,16 +183,16 @@ function fxWaterfall(r, compact = false) {
   const bar = (label, amount, color, bold) => {
     const pct = Math.max(Math.min(amount / r.revenue_cny * 100, 100), 0);
     return `<div class="row" style="gap:8px;margin-bottom:${compact ? 3 : 5}px">
-      <span class="muted" style="width:${compact ? 138 : 190}px;font-size:12px">${label}</span>
+      <span class="muted" style="width:${compact ? 138 : 190}px;font-size:15px">${label}</span>
       <div style="flex:1;background:#EDF1FB;border-radius:5px;height:${compact ? 12 : 16}px;overflow:hidden">
         <div style="width:${pct.toFixed(1)}%;height:100%;background:${color}"></div></div>
-      <span style="width:86px;text-align:right;font-size:12px;${bold ? "font-weight:700" : ""};color:${bold ? (amount < 0 ? "#E5484D" : "#02997A") : "#1E2761"}">¥${fxN(amount)}</span></div>`;
+      <span style="width:86px;text-align:right;font-size:15px;${bold ? "font-weight:700" : ""};color:${bold ? (amount < 0 ? "#C81E2B" : "#027A63") : "#0B5FA5"}">¥${fxN(amount)}</span></div>`;
   };
-  let html = bar(`回款 ${r.price_foreign} ${r.currency} × ${r.rate}`, r.revenue_cny, "#1E2761", false);
-  for (const s of r.steps) html += bar("− " + esc(s.label), s.amount, FX_COLORS[s.key] || "#9AA6C0", false);
+  let html = bar(`回款 ${r.price_foreign} ${r.currency} × ${r.rate}`, r.revenue_cny, "#0B5FA5", false);
+  for (const s of r.steps) html += bar("− " + esc(s.label), s.amount, FX_COLORS[s.key] || "#44546E", false);
   html += bar("= 净利润 (CNY)", r.net_cny, FX_COLORS.net, true);
   html += `<div class="row" style="margin-top:6px">
-    <span class="pill">利润率 <b style="color:${r.net_cny < 0 ? "#E5484D" : "#02997A"}">${r.margin_pct}%</b></span>
+    <span class="pill">利润率 <b style="color:${r.net_cny < 0 ? "#C81E2B" : "#027A63"}">${r.margin_pct}%</b></span>
     <span class="pill">头程 ${esc(r.template)} · 计费重 ${r.chargeable_g}g</span>
     ${r.vol_weight_g > 0 ? `<span class="pill">体积重 ${r.vol_weight_g}g${r.vol_weight_g >= r.chargeable_g ? " · 抛货!" : ""}</span>` : ""}
     <span class="pill">时效 ${r.leadtime_days} 天</span></div>`;
@@ -227,7 +227,7 @@ async function fxTabCalc() {
       <button class="btn" onclick="fx_compareRun()">⚖ 多平台并排对比</button>
       <button class="btn ghost" onclick="fx_targetPrice()">🎯 目标利润率反推定价</button>
       <span class="muted">对比站点：</span>
-      ${st.markets_list.map((m, i) => `<label style="font-size:12px"><input type="checkbox" class="fx-cmp-mk" value="${esc(m.market)}"
+      ${st.markets_list.map((m, i) => `<label style="font-size:15px"><input type="checkbox" class="fx-cmp-mk" value="${esc(m.market)}"
         ${(f.cmp_markets ? f.cmp_markets.includes(m.market) : i < 3) ? "checked" : ""}> ${esc(m.market)}</label>`).join(" ")}
       ${res || cmp ? `<span class="spacer"></span><button class="btn ghost" onclick="fx_saveCalc()">💾 保存为选品记录</button>` : ""}
     </div></div>`;
@@ -240,7 +240,7 @@ async function fxTabCalc() {
   if (res) out += `<div class="panel"><h3>利润瀑布 · ${esc(res.market_name)}</h3>${fxWaterfall(res)}</div>`;
   if (cmp) out += `<div class="panel">
     <div class="row"><h3>多平台对比（同一商品）</h3>
-      <span class="pill">最优：<b style="color:#02997A">${esc(cmp.best_market)}</b></span></div>
+      <span class="pill">最优：<b style="color:#027A63">${esc(cmp.best_market)}</b></span></div>
     <div class="cards">${cmp.results.map(r => `
       <div class="card" style="min-width:300px;flex:1;text-align:left">
         <div class="row"><b>${esc(r.market_name)}</b><span class="pill">${esc(r.platform)}</span>
@@ -253,7 +253,7 @@ async function fxTabCalc() {
     return `<tr><td><b>${esc(h.title)}</b><div class="muted">${esc(h.created)}</div></td>
       <td>${esc(h.market || (h.result.best_market ? "对比·最优 " + h.result.best_market : ""))}</td>
       <td class="muted">成本¥${h.input.cost_cny ?? "-"} / ${h.input.weight_g ?? "-"}g / 售价 ${h.input.price_foreign ?? "-"}</td>
-      <td style="color:${(r && r.net_cny < 0) ? "#E5484D" : "#02997A"}"><b>¥${r ? fxN(r.net_cny) : "-"}</b> (${r ? r.margin_pct : "-"}%)</td>
+      <td style="color:${(r && r.net_cny < 0) ? "#C81E2B" : "#027A63"}"><b>¥${r ? fxN(r.net_cny) : "-"}</b> (${r ? r.margin_pct : "-"}%)</td>
       <td><button class="btn sm ghost" onclick="fx_loadCalc(${h.id})">载入</button>
           <button class="btn sm red" onclick="fx_delCalc(${h.id})">删</button></td></tr>`;
   }).join("");
