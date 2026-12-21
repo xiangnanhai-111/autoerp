@@ -1,4 +1,4 @@
-"""在桌面生成「铺货系统」入口 + 开机自启，完全不依赖 COM。
+"""在桌面生成「跃航 ERP」入口 + 开机自启，完全不依赖 COM。
 
 为什么不是 .lnk：合法的 .lnk 必须有 LinkTargetIDList，而它只能由 Shell API 生成，
 Shell API 走 COM，本环境的安全策略禁止 COM 实例化。手写 LNK（Header+LinkInfo+StringData）
@@ -50,7 +50,7 @@ def main():
             print(f"已删除无效快捷方式: {name}")
 
     # 2) 桌面入口：自定义图标 + 直接打开固定网址
-    url_file = DESKTOP / "铺货系统.url"
+    url_file = DESKTOP / "跃航 ERP.url"
     write_text_ansi(url_file, f"""\
 [InternetShortcut]
 URL={URL}
@@ -60,7 +60,7 @@ IconIndex=0
     print(f"已创建 {url_file}")
 
     # 3) 登录自启：静默起服务（--no-open 不弹浏览器）
-    startup = STARTUP / "铺货系统自启.bat"
+    startup = STARTUP / "跃航 ERP自启.bat"
     write_text_ansi(startup, f"""\
 @echo off
 start "" "{PYW}" "{LAUNCHER}" --no-open
@@ -76,7 +76,7 @@ start "" "{PYW}" "{LAUNCHER}"
     print(f"已创建 {manual}")
 
     print(f"\n固定网址: {URL}")
-    print("桌面图标: 铺货系统.url（双击即打开）")
+    print("桌面图标: 跃航 ERP.url（双击即打开）")
     print("开机自启: 已放入启动文件夹，登录后服务自动在后台运行")
     return 0
 
