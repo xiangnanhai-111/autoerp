@@ -24,8 +24,8 @@
  * 所有文本经 esc() 转义；配色取 REPORTS_PALETTE，与系统藏青/薄荷绿风格一致。
  * ================================================================ */
 
-const REPORTS_PALETTE = ["#1E2761", "#02C39A", "#F5A623", "#E5484D", "#7B61FF", "#1565C0", "#0FA3B1", "#B77800"];
-const REPORTS_GRADE_COLOR = { A: "#02C39A", B: "#F5A623", C: "#9AA6C0" };
+const REPORTS_PALETTE = ["#0B5FA5", "#02C39A", "#F5A623", "#E5484D", "#7B61FF", "#1565C0", "#0FA3B1", "#92580A"];
+const REPORTS_GRADE_COLOR = { A: "#02C39A", B: "#F5A623", C: "#44546E" };
 
 /* 数字格式化：金额缩写（万）与千分位 */
 function reports_fmtShort(v) {
@@ -54,7 +54,7 @@ function reports_mom(v, invert = false) {
   if (v === null || v === undefined) return '<span class="muted">—</span>';
   const up = v >= 0;
   const good = invert ? !up : up;
-  const color = good ? "#02997A" : "#E5484D";
+  const color = good ? "#027A63" : "#E5484D";
   return `<span style="color:${color};font-weight:600">${up ? "↑" : "↓"}${Math.abs(v)}%</span>`;
 }
 
@@ -62,8 +62,8 @@ function reports_mom(v, invert = false) {
 function reports_chartBar(items, o = {}) {
   const w = o.w || 560, h = o.h || 220, padL = 46, padR = 12, padT = 18, padB = 36;
   const dark = !!o.dark;
-  const gridC = dark ? "#1D2A4A" : "#EDF1FB", axisC = dark ? "#31406B" : "#D7E0F2",
-    textC = dark ? "#7F8DB3" : "#9AA6C0", labelC = dark ? "#AEBBDD" : "#5A6478";
+  const gridC = dark ? "#1D2A4A" : "#EDF1FB", axisC = dark ? "#5A6B99" : "#D7E0F2",
+    textC = dark ? "#A9BCD9" : "#44546E", labelC = dark ? "#C6D2F0" : "#33415E";
   if (!items || !items.length) return reports_chartEmpty(w, h, dark);
   const plotW = w - padL - padR, plotH = h - padT - padB;
   const max = reports_niceMax(Math.max(...items.map((i) => i.value || 0)));
@@ -72,7 +72,7 @@ function reports_chartBar(items, o = {}) {
   for (let i = 0; i <= 4; i++) {
     const val = (max * i) / 4, y = padT + plotH - (plotH * i) / 4;
     g += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${w - padR}" y2="${y.toFixed(1)}" stroke="${i === 0 ? axisC : gridC}" stroke-width="1"/>`;
-    g += `<text x="${padL - 6}" y="${(y + 3).toFixed(1)}" font-size="9" fill="${textC}" text-anchor="end">${reports_fmtShort(val)}</text>`;
+    g += `<text x="${padL - 6}" y="${(y + 3).toFixed(1)}" font-size="12.5" fill="${textC}" text-anchor="end">${reports_fmtShort(val)}</text>`;
   }
   const showEvery = Math.ceil(n / (o.maxLabels || 12));
   items.forEach((it, i) => {
@@ -81,13 +81,13 @@ function reports_chartBar(items, o = {}) {
     const color = it.color || o.color || "#02C39A";
     g += `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(bh, 0.5).toFixed(1)}" rx="3" fill="${color}"><title>${esc(it.label)}: ${reports_fmtShort(v)}</title></rect>`;
     if (n <= 16 && v > 0)
-      g += `<text x="${(x + bw / 2).toFixed(1)}" y="${(y - 4).toFixed(1)}" font-size="9" fill="${labelC}" text-anchor="middle">${reports_fmtShort(v)}</text>`;
+      g += `<text x="${(x + bw / 2).toFixed(1)}" y="${(y - 4).toFixed(1)}" font-size="12.5" fill="${labelC}" text-anchor="middle">${reports_fmtShort(v)}</text>`;
     if (i % showEvery === 0) {
       const lbl = String(it.label).length > 9 ? String(it.label).slice(-9) : String(it.label);
-      g += `<text x="${(x + bw / 2).toFixed(1)}" y="${h - padB + 14}" font-size="9" fill="${textC}" text-anchor="middle">${esc(lbl)}</text>`;
+      g += `<text x="${(x + bw / 2).toFixed(1)}" y="${h - padB + 14}" font-size="12.5" fill="${textC}" text-anchor="middle">${esc(lbl)}</text>`;
     }
   });
-  if (o.title) g += `<text x="${padL}" y="12" font-size="10" fill="${labelC}">${esc(o.title)}</text>`;
+  if (o.title) g += `<text x="${padL}" y="12" font-size="16" fill="${labelC}">${esc(o.title)}</text>`;
   return `<svg viewBox="0 0 ${w} ${h}" style="width:100%">${g}</svg>`;
 }
 
@@ -96,7 +96,7 @@ function reports_chartHBar(items, o = {}) {
   const w = o.w || 560, rowH = o.rowH || 28, padT = 8, padB = 8;
   const labelW = o.labelW || 118, valueW = 64;
   const dark = !!o.dark;
-  const textC = dark ? "#AEBBDD" : "#5A6478", subC = dark ? "#7F8DB3" : "#9AA6C0",
+  const textC = dark ? "#AEBBDD" : "#5A6478", subC = dark ? "#7F8DB3" : "#44546E",
     trackC = dark ? "#16223F" : "#F2F6FE";
   if (!items || !items.length) return reports_chartEmpty(w, 90, dark);
   const h = items.length * rowH + padT + padB;
@@ -108,10 +108,10 @@ function reports_chartHBar(items, o = {}) {
     const bw = Math.max((Math.abs(v) / max) * barW, v ? 2 : 0);
     const color = it.color || (v < 0 ? "#E5484D" : o.color || REPORTS_PALETTE[i % REPORTS_PALETTE.length]);
     const lbl = String(it.label).length > 10 ? String(it.label).slice(0, 10) + "…" : String(it.label);
-    g += `<text x="${labelW - 6}" y="${y + rowH / 2 + 3}" font-size="10.5" fill="${textC}" text-anchor="end">${esc(lbl)}</text>`;
+    g += `<text x="${labelW - 6}" y="${y + rowH / 2 + 3}" font-size="13.5" fill="${textC}" text-anchor="end">${esc(lbl)}</text>`;
     g += `<rect x="${labelW}" y="${y + 6}" width="${barW}" height="${rowH - 12}" rx="4" fill="${trackC}"/>`;
     g += `<rect x="${labelW}" y="${y + 6}" width="${bw.toFixed(1)}" height="${rowH - 12}" rx="4" fill="${color}"><title>${esc(it.label)}: ${reports_fmtShort(v)}</title></rect>`;
-    g += `<text x="${labelW + barW + 8}" y="${y + rowH / 2 + 3}" font-size="10" fill="${subC}">${(o.fmt || reports_fmtShort)(v)}</text>`;
+    g += `<text x="${labelW + barW + 8}" y="${y + rowH / 2 + 3}" font-size="16" fill="${subC}">${(o.fmt || reports_fmtShort)(v)}</text>`;
   });
   return `<svg viewBox="0 0 ${w} ${h}" style="width:100%">${g}</svg>`;
 }
@@ -120,7 +120,7 @@ function reports_chartHBar(items, o = {}) {
 function reports_chartPie(items, o = {}) {
   const size = o.size || 180, r = size / 2 - 6, cx = size / 2, cy = size / 2;
   const legendW = o.legendW || 190, w = size + legendW, dark = !!o.dark;
-  const textC = dark ? "#AEBBDD" : "#5A6478", subC = dark ? "#7F8DB3" : "#9AA6C0";
+  const textC = dark ? "#AEBBDD" : "#5A6478", subC = dark ? "#7F8DB3" : "#44546E";
   const data = (items || []).filter((i) => (i.value || 0) > 0);
   const total = data.reduce((s, i) => s + i.value, 0);
   if (!total) return reports_chartEmpty(w, size, dark);
@@ -138,22 +138,22 @@ function reports_chartPie(items, o = {}) {
     }
     if (frac > 0.06) { // 大扇区内嵌占比
       const mid = ((ang + sweep / 2) * Math.PI) / 180, lr = r * 0.62;
-      g += `<text x="${(cx + lr * Math.cos(mid)).toFixed(1)}" y="${(cy + lr * Math.sin(mid)).toFixed(1)}" font-size="9.5" fill="#fff" text-anchor="middle" font-weight="600">${(frac * 100).toFixed(0)}%</text>`;
+      g += `<text x="${(cx + lr * Math.cos(mid)).toFixed(1)}" y="${(cy + lr * Math.sin(mid)).toFixed(1)}" font-size="13" fill="#fff" text-anchor="middle" font-weight="600">${(frac * 100).toFixed(0)}%</text>`;
     }
     ang += sweep;
   });
   if (o.donut !== false)
     g += `<circle cx="${cx}" cy="${cy}" r="${r * 0.45}" fill="${dark ? "#0F1733" : "#fff"}"/>` +
-      (o.center ? `<text x="${cx}" y="${cy - 2}" font-size="13" font-weight="700" fill="${dark ? "#E6ECFF" : "#1E2761"}" text-anchor="middle">${esc(o.center)}</text>
-       <text x="${cx}" y="${cy + 12}" font-size="8.5" fill="${subC}" text-anchor="middle">${esc(o.centerSub || "")}</text>` : "");
+      (o.center ? `<text x="${cx}" y="${cy - 2}" font-size="16" font-weight="700" fill="${dark ? "#E6ECFF" : "#0B5FA5"}" text-anchor="middle">${esc(o.center)}</text>
+       <text x="${cx}" y="${cy + 12}" font-size="12" fill="${subC}" text-anchor="middle">${esc(o.centerSub || "")}</text>` : "");
   const lh = Math.min(20, (size - 16) / data.length);
   data.forEach((it, i) => {
     const y = cy - ((data.length - 1) * lh) / 2 + i * lh;
     const color = it.color || REPORTS_PALETTE[i % REPORTS_PALETTE.length];
     const lbl = String(it.label).length > 8 ? String(it.label).slice(0, 8) + "…" : String(it.label);
     g += `<rect x="${size + 6}" y="${y - 5}" width="10" height="10" rx="2" fill="${color}"/>`;
-    g += `<text x="${size + 22}" y="${y + 4}" font-size="10.5" fill="${textC}">${esc(lbl)}</text>`;
-    g += `<text x="${w - 4}" y="${y + 4}" font-size="10" fill="${subC}" text-anchor="end">${((it.value / total) * 100).toFixed(1)}%</text>`;
+    g += `<text x="${size + 22}" y="${y + 4}" font-size="13.5" fill="${textC}">${esc(lbl)}</text>`;
+    g += `<text x="${w - 4}" y="${y + 4}" font-size="16" fill="${subC}" text-anchor="end">${((it.value / total) * 100).toFixed(1)}%</text>`;
   });
   return `<svg viewBox="0 0 ${w} ${size}" style="width:100%;max-width:${w}px">${g}</svg>`;
 }
@@ -164,8 +164,8 @@ function reports_chartLines(series, labels, o = {}) {
   const hasY2 = (series || []).some((s) => s.axis === "y2");
   const padR = hasY2 ? 50 : 14;
   const dark = !!o.dark;
-  const gridC = dark ? "#1D2A4A" : "#EDF1FB", axisC = dark ? "#31406B" : "#D7E0F2",
-    textC = dark ? "#7F8DB3" : "#9AA6C0", labelC = dark ? "#AEBBDD" : "#5A6478";
+  const gridC = dark ? "#1D2A4A" : "#EDF1FB", axisC = dark ? "#5A6B99" : "#D7E0F2",
+    textC = dark ? "#A9BCD9" : "#44546E", labelC = dark ? "#C6D2F0" : "#33415E";
   const valid = (series || []).filter((s) => s.data && s.data.length);
   if (!valid.length) return reports_chartEmpty(w, h, dark);
   const plotW = w - padL - padR, plotH = h - padT - padB;
@@ -178,15 +178,15 @@ function reports_chartLines(series, labels, o = {}) {
   for (let i = 0; i <= 4; i++) {
     const y = padT + plotH - (plotH * i) / 4;
     g += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${w - padR}" y2="${y.toFixed(1)}" stroke="${i === 0 ? axisC : gridC}"/>`;
-    g += `<text x="${padL - 6}" y="${(y + 3).toFixed(1)}" font-size="9" fill="${textC}" text-anchor="end">${reports_fmtShort((y1max * i) / 4)}</text>`;
+    g += `<text x="${padL - 6}" y="${(y + 3).toFixed(1)}" font-size="12.5" fill="${textC}" text-anchor="end">${reports_fmtShort((y1max * i) / 4)}</text>`;
     if (hasY2)
-      g += `<text x="${w - padR + 6}" y="${(y + 3).toFixed(1)}" font-size="9" fill="${textC}">${reports_fmtShort((y2max * i) / 4)}</text>`;
+      g += `<text x="${w - padR + 6}" y="${(y + 3).toFixed(1)}" font-size="12.5" fill="${textC}">${reports_fmtShort((y2max * i) / 4)}</text>`;
   }
   if (labels && labels.length) {
     const every = Math.ceil(labels.length / (o.maxLabels || 8));
     labels.forEach((lb, i) => {
       if (i % every === 0)
-        g += `<text x="${X(i).toFixed(1)}" y="${h - padB + 14}" font-size="9" fill="${textC}" text-anchor="middle">${esc(String(lb))}</text>`;
+        g += `<text x="${X(i).toFixed(1)}" y="${h - padB + 14}" font-size="12.5" fill="${textC}" text-anchor="middle">${esc(String(lb))}</text>`;
     });
   }
   valid.forEach((s, si) => {
@@ -199,7 +199,7 @@ function reports_chartLines(series, labels, o = {}) {
       s.data.forEach((v, i) => { g += `<circle cx="${X(i).toFixed(1)}" cy="${Y(v || 0, s.axis).toFixed(1)}" r="2.2" fill="${color}"/>`; });
     const lx = padL + 8 + si * 110;
     g += `<line x1="${lx}" y1="10" x2="${lx + 16}" y2="10" stroke="${color}" stroke-width="2.5"/>`;
-    g += `<text x="${lx + 21}" y="13" font-size="9.5" fill="${labelC}">${esc(s.name || "")}${s.axis === "y2" ? "(右轴)" : ""}</text>`;
+    g += `<text x="${lx + 21}" y="13" font-size="13" fill="${labelC}">${esc(s.name || "")}${s.axis === "y2" ? "(右轴)" : ""}</text>`;
   });
   return `<svg viewBox="0 0 ${w} ${h}" style="width:100%">${g}</svg>`;
 }
@@ -208,8 +208,8 @@ function reports_chartLines(series, labels, o = {}) {
 function reports_chartStack(series, labels, o = {}) {
   const w = o.w || 620, h = o.h || 230, padT = 22, padB = 30, padL = 46, padR = 14;
   const dark = !!o.dark;
-  const gridC = dark ? "#1D2A4A" : "#EDF1FB", axisC = dark ? "#31406B" : "#D7E0F2",
-    textC = dark ? "#7F8DB3" : "#9AA6C0", labelC = dark ? "#AEBBDD" : "#5A6478";
+  const gridC = dark ? "#1D2A4A" : "#EDF1FB", axisC = dark ? "#5A6B99" : "#D7E0F2",
+    textC = dark ? "#A9BCD9" : "#44546E", labelC = dark ? "#C6D2F0" : "#33415E";
   const valid = (series || []).filter((s) => s.data && s.data.length);
   if (!valid.length || !labels || !labels.length) return reports_chartEmpty(w, h, dark);
   const n = labels.length;
@@ -221,7 +221,7 @@ function reports_chartStack(series, labels, o = {}) {
   for (let i = 0; i <= 4; i++) {
     const y = padT + plotH - (plotH * i) / 4;
     g += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${w - padR}" y2="${y.toFixed(1)}" stroke="${i === 0 ? axisC : gridC}"/>`;
-    g += `<text x="${padL - 6}" y="${(y + 3).toFixed(1)}" font-size="9" fill="${textC}" text-anchor="end">${reports_fmtShort((max * i) / 4)}</text>`;
+    g += `<text x="${padL - 6}" y="${(y + 3).toFixed(1)}" font-size="12.5" fill="${textC}" text-anchor="end">${reports_fmtShort((max * i) / 4)}</text>`;
   }
   const showEvery = Math.ceil(n / (o.maxLabels || 10));
   labels.forEach((lb, i) => {
@@ -236,17 +236,17 @@ function reports_chartStack(series, labels, o = {}) {
       g += `<rect x="${x.toFixed(1)}" y="${yTop.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" fill="${color}"><title>${esc(String(lb))} · ${esc(sr.name)}: ${reports_fmtShort(v)}</title></rect>`;
     });
     if (totals[i] > 0 && n <= 14)
-      g += `<text x="${(x + bw / 2).toFixed(1)}" y="${(yTop - 4).toFixed(1)}" font-size="8.5" fill="${labelC}" text-anchor="middle">${reports_fmtShort(totals[i])}</text>`;
+      g += `<text x="${(x + bw / 2).toFixed(1)}" y="${(yTop - 4).toFixed(1)}" font-size="12" fill="${labelC}" text-anchor="middle">${reports_fmtShort(totals[i])}</text>`;
     if (i % showEvery === 0) {
       const s = String(lb).length > 9 ? String(lb).slice(-9) : String(lb);
-      g += `<text x="${(x + bw / 2).toFixed(1)}" y="${h - padB + 14}" font-size="9" fill="${textC}" text-anchor="middle">${esc(s)}</text>`;
+      g += `<text x="${(x + bw / 2).toFixed(1)}" y="${h - padB + 14}" font-size="12.5" fill="${textC}" text-anchor="middle">${esc(s)}</text>`;
     }
   });
   valid.forEach((sr, si) => {
     const color = sr.color || REPORTS_PALETTE[si % REPORTS_PALETTE.length];
     const lx = padL + 4 + si * 104;
     g += `<rect x="${lx}" y="4" width="9" height="9" rx="2" fill="${color}"/>`;
-    g += `<text x="${lx + 13}" y="12" font-size="9" fill="${labelC}">${esc(String(sr.name).slice(0, 7))}</text>`;
+    g += `<text x="${lx + 13}" y="12" font-size="12.5" fill="${labelC}">${esc(String(sr.name).slice(0, 7))}</text>`;
   });
   return `<svg viewBox="0 0 ${w} ${h}" style="width:100%">${g}</svg>`;
 }
@@ -255,8 +255,8 @@ function reports_chartStack(series, labels, o = {}) {
 function reports_chartGauge(value, o = {}) {
   const w = o.w || 200, h = o.h || 120, cx = w / 2, cy = h - 16, r = Math.min(w / 2 - 14, h - 32);
   const dark = !!o.dark;
-  const trackC = dark ? "#1D2A4A" : "#EDF1FB", textC = dark ? "#E6ECFF" : "#1E2761",
-    subC = dark ? "#7F8DB3" : "#9AA6C0";
+  const trackC = dark ? "#1D2A4A" : "#EDF1FB", textC = dark ? "#E6ECFF" : "#0B5FA5",
+    subC = dark ? "#7F8DB3" : "#44546E";
   const min = o.min ?? 0, max = o.max ?? 100;
   const v = Math.max(min, Math.min(max, Number(value) || 0));
   const frac = (v - min) / (max - min || 1);
@@ -271,9 +271,9 @@ function reports_chartGauge(value, o = {}) {
   if (frac > 0.005)
     g += `<path d="M${cx - r} ${cy} A${r} ${r} 0 ${frac > 0.5 ? 1 : 0} 1 ${end.x.toFixed(1)} ${end.y.toFixed(1)}" fill="none" stroke="${color}" stroke-width="12" stroke-linecap="round"/>`;
   g += `<text x="${cx}" y="${cy - 8}" font-size="20" font-weight="800" fill="${textC}" text-anchor="middle">${(Number(value) || 0).toFixed(o.dec ?? 1)}${o.suffix || "%"}</text>`;
-  if (o.label) g += `<text x="${cx}" y="${cy + 12}" font-size="10" fill="${subC}" text-anchor="middle">${esc(o.label)}</text>`;
-  g += `<text x="${cx - r}" y="${cy + 12}" font-size="8.5" fill="${subC}" text-anchor="middle">${min}</text>`;
-  g += `<text x="${cx + r}" y="${cy + 12}" font-size="8.5" fill="${subC}" text-anchor="middle">${max}</text>`;
+  if (o.label) g += `<text x="${cx}" y="${cy + 12}" font-size="16" fill="${subC}" text-anchor="middle">${esc(o.label)}</text>`;
+  g += `<text x="${cx - r}" y="${cy + 12}" font-size="12" fill="${subC}" text-anchor="middle">${min}</text>`;
+  g += `<text x="${cx + r}" y="${cy + 12}" font-size="12" fill="${subC}" text-anchor="middle">${max}</text>`;
   return `<svg viewBox="0 0 ${w} ${h}" style="width:100%;max-width:${w * 1.6}px">${g}</svg>`;
 }
 
@@ -281,7 +281,7 @@ function reports_chartGauge(value, o = {}) {
 function reports_chartSpark(data, o = {}) {
   const w = o.w || 90, h = o.h || 24, color = o.color || "#02C39A";
   if (!data || data.length < 2 || !data.some((v) => v > 0))
-    return `<span class="muted" style="font-size:10px">—</span>`;
+    return `<span class="muted" style="font-size:16px">—</span>`;
   const max = Math.max(...data, 1e-9);
   const pts = data.map((v, i) => `${((i / (data.length - 1)) * w).toFixed(1)},${(h - 2 - ((v || 0) / max) * (h - 5)).toFixed(1)}`);
   return `<svg viewBox="0 0 ${w} ${h}" style="width:${w}px;height:${h}px;vertical-align:middle">
@@ -291,7 +291,7 @@ function reports_chartSpark(data, o = {}) {
 }
 
 function reports_chartEmpty(w, h, dark) {
-  return `<svg viewBox="0 0 ${w} ${h}" style="width:100%"><text x="${w / 2}" y="${h / 2}" text-anchor="middle" font-size="12" fill="${dark ? "#4A5A85" : "#9AA6C0"}">暂无数据</text></svg>`;
+  return `<svg viewBox="0 0 ${w} ${h}" style="width:100%"><text x="${w / 2}" y="${h / 2}" text-anchor="middle" font-size="15" fill="${dark ? "#4A5A85" : "#44546E"}">暂无数据</text></svg>`;
 }
 
 /* ================================================================
@@ -346,7 +346,7 @@ async function reports_salesView() {
       </div>${reports_exportBtn("sales", `?granularity=${reports_gran}`)}</div>
       ${reports_chartLines(
         [{ name: "GMV", color: "#02C39A", data: buckets.map((b) => b.gmv), fill: true, dots: true },
-         { name: "订单数", color: "#1E2761", data: buckets.map((b) => b.n), axis: "y2", dots: true }],
+         { name: "订单数", color: "#0B5FA5", data: buckets.map((b) => b.n), axis: "y2", dots: true }],
         buckets.map((b) => b.bucket.slice(5)), { h: 240 })}
       <table style="margin-top:10px"><tr><th>时间段</th><th>订单数</th><th>有效单</th><th>GMV</th><th>客单价</th><th>取消率</th><th>GMV环比</th><th>单量环比</th></tr>
       ${buckets.slice(-12).reverse().map((b) => `<tr><td>${esc(b.bucket)}</td><td>${b.n}</td><td class="muted">${b.valid}</td>
@@ -369,7 +369,7 @@ async function reports_salesView() {
     <div class="panel"><h3>24 小时时段画像（历史全量 · 峰值 ${d.hour_profile.peak_hour != null ? d.hour_profile.peak_hour + " 时" : "—"}）</h3>
       ${reports_chartBar(d.hour_profile.hours.map((hh) => ({
         label: hh.hour + "时", value: hh.n,
-        color: hh.hour === d.hour_profile.peak_hour ? "#F5A623" : "#1E2761",
+        color: hh.hour === d.hour_profile.peak_hour ? "#F5A623" : "#0B5FA5",
       })), { h: 170, maxLabels: 24, title: "单量（橙色为峰值时段）" })}</div>
     <div class="panel"><h3>取消原因分布（GMV 流失归因）</h3>
       <div class="grid2" style="grid-template-columns:1fr 1.2fr;align-items:start">
@@ -428,11 +428,11 @@ async function reports_invView() {
       </div>
     </div>
     <div class="panel"><h3>库存周转估算（窗口销量 ÷ 平均库存，窗口 ${d.window_min} 分钟）</h3>
-      ${reports_chartBar(d.turnover.map((r) => ({ label: r.sku, value: r.turnover || 0 })), { color: "#1E2761", h: 190 })}
+      ${reports_chartBar(d.turnover.map((r) => ({ label: r.sku, value: r.turnover || 0 })), { color: "#0B5FA5", h: 190 })}
       <table style="margin-top:8px"><tr><th>SKU</th><th>商品</th><th>期初→期末库存</th><th>平均库存</th><th>窗口销量</th><th>周转率</th><th>成本价值</th><th>售价价值</th></tr>
       ${d.turnover.map((r) => `<tr><td>${esc(r.sku)}</td><td class="muted">${esc(r.name)}</td>
         <td class="muted">${r.begin_qty} → ${r.qty}</td><td>${r.avg_stock}</td><td>${r.sold_units}</td>
-        <td><b style="color:${(r.turnover || 0) > 0.3 ? "#02997A" : "#B77800"}">${r.turnover ?? "—"}</b></td>
+        <td><b style="color:${(r.turnover || 0) > 0.3 ? "#027A63" : "#92580A"}">${r.turnover ?? "—"}</b></td>
         <td class="muted">¥${reports_fmtInt(r.qty * r.cost)}</td><td class="muted">¥${reports_fmtInt(r.qty * r.price)}</td></tr>`).join("")}</table></div>
     <div class="grid2">
       <div class="panel"><h3>呆滞预警（近 ${d.stale_min} 分钟无销量 且 库存 > ${d.stale_qty}）</h3>
@@ -452,9 +452,9 @@ async function reports_invView() {
       <span class="spacer"></span>${reports_exportBtn("risk")}</div>
       ${d.replenish_risk.length ? `<table><tr><th>SKU</th><th>商品</th><th>可售</th><th>安全库存</th><th>缺口</th><th>在途采购</th><th>风险</th></tr>
       ${d.replenish_risk.map((r) => `<tr><td>${esc(r.sku)}</td><td class="muted">${esc(r.name)}</td>
-        <td><b style="color:${r.available <= 0 ? "#E5484D" : "#B77800"}">${r.available}</b></td>
+        <td><b style="color:${r.available <= 0 ? "#E5484D" : "#92580A"}">${r.available}</b></td>
         <td class="muted">${r.safety_stock}</td><td>${r.gap}</td><td class="muted">${r.inbound}</td>
-        <td><span class="pill" style="color:${{ LOW: "#02997A", MED: "#B77800", HIGH: "#E5484D" }[r.risk]};font-weight:700">${{ LOW: "低（在途可覆盖）", MED: "中", HIGH: "高（已卖超）" }[r.risk]}</span></td></tr>`).join("")}</table>`
+        <td><span class="pill" style="color:${{ LOW: "#027A63", MED: "#92580A", HIGH: "#E5484D" }[r.risk]};font-weight:700">${{ LOW: "低（在途可覆盖）", MED: "中", HIGH: "高（已卖超）" }[r.risk]}</span></td></tr>`).join("")}</table>`
       : '<div class="muted" style="padding:14px">全部 SKU 可售量高于安全库存 ✓</div>'}</div>
     <div class="panel"><h3>报表参数（保存后立即生效，作为各报表的默认口径）</h3>
       <div class="row">
@@ -483,7 +483,7 @@ async function reports_fulView() {
     <div class="grid2">
       <div class="panel"><div class="row"><h3>各环节时长与超时占比</h3><span class="spacer"></span>${reports_exportBtn("fulfillment")}</div>
         ${reports_chartBar([
-          { label: "审单", value: du.audit.avg_s || 0, color: "#1E2761" },
+          { label: "审单", value: du.audit.avg_s || 0, color: "#0B5FA5" },
           { label: "发货", value: du.ship.avg_s || 0, color: "#02C39A" },
           { label: "签收", value: du.deliver.avg_s || 0, color: "#F5A623" },
         ], { h: 180, title: "平均耗时（秒）" })}
@@ -491,7 +491,7 @@ async function reports_fulView() {
         ${Object.values(du).map((s) => `<tr><td>${esc(s.label)}</td><td class="muted">${s.n}</td>
           <td>${fmtS(s.avg_s)}</td><td class="muted">${fmtS(s.p50_s)}</td><td class="muted">${fmtS(s.p90_s)}</td>
           <td class="muted">${fmtS(s.max_s)}</td><td class="muted">${s.limit_s}秒</td>
-          <td>${s.over_n}</td><td style="color:${s.over_pct > 10 ? "#E5484D" : "#02997A"}"><b>${s.over_pct}%</b></td></tr>`).join("")}</table></div>
+          <td>${s.over_n}</td><td style="color:${s.over_pct > 10 ? "#E5484D" : "#027A63"}"><b>${s.over_pct}%</b></td></tr>`).join("")}</table></div>
       <div class="panel"><h3>例外单原因分布</h3>
         ${reports_chartPie(d.exceptions.map((e) => ({ label: e.reason, value: e.n })), { legendW: 210 })}
         <table style="margin-top:8px"><tr><th>原因</th><th>单数</th></tr>
@@ -514,7 +514,7 @@ async function reports_fulView() {
         </div>
         <h3 style="margin-top:14px">时长分布直方图（各环节单量落区间）</h3>
         ${reports_chartStack([
-          { name: "审单", color: "#1E2761", data: d.histogram.audit.map((b) => b.n) },
+          { name: "审单", color: "#0B5FA5", data: d.histogram.audit.map((b) => b.n) },
           { name: "发货", color: "#02C39A", data: d.histogram.ship.map((b) => b.n) },
           { name: "签收", color: "#F5A623", data: d.histogram.deliver.map((b) => b.n) },
         ], d.histogram.audit.map((b) => b.label), { h: 200 })}</div>
@@ -552,16 +552,16 @@ async function reports_finView() {
     <div class="grid2">
       <div class="panel"><div class="row"><h3>损益表（收入 − 商品成本 − 平台费 = 毛利）</h3><span class="spacer"></span>${reports_exportBtn("finance")}</div>
         ${reports_chartHBar([
-          { label: "收入", value: t.revenue, color: "#1E2761" },
+          { label: "收入", value: t.revenue, color: "#0B5FA5" },
           { label: "商品成本", value: -t.cogs, color: "#F5A623" },
           { label: "平台费", value: -t.fees, color: "#E5484D" },
           { label: "毛利", value: t.gross, color: "#02C39A" },
         ], { fmt: (v) => "¥" + reports_fmtShort(v) })}
         <table style="margin-top:8px"><tr><th>科目</th><th style="text-align:right">金额</th><th style="text-align:right">占收入</th></tr>
           <tr><td>营业收入</td><td style="text-align:right">¥${reports_fmtInt(t.revenue)}</td><td style="text-align:right" class="muted">100%</td></tr>
-          <tr><td>减：商品成本</td><td style="text-align:right;color:#B77800">−¥${reports_fmtInt(t.cogs)}</td><td style="text-align:right" class="muted">${t.cogs_pct}%</td></tr>
+          <tr><td>减：商品成本</td><td style="text-align:right;color:#92580A">−¥${reports_fmtInt(t.cogs)}</td><td style="text-align:right" class="muted">${t.cogs_pct}%</td></tr>
           <tr><td>减：平台费（佣金+广告+杂费）</td><td style="text-align:right;color:#E5484D">−¥${reports_fmtInt(t.fees)}</td><td style="text-align:right" class="muted">${t.fees_pct}%</td></tr>
-          <tr><td><b>毛利</b></td><td style="text-align:right"><b style="color:${t.gross < 0 ? "#E5484D" : "#02997A"}">¥${reports_fmtInt(t.gross)}</b></td>
+          <tr><td><b>毛利</b></td><td style="text-align:right"><b style="color:${t.gross < 0 ? "#E5484D" : "#027A63"}">¥${reports_fmtInt(t.gross)}</b></td>
             <td style="text-align:right"><b>${t.margin_pct}%</b></td></tr></table>
         <div class="muted" style="margin-top:6px">另有 ${d.pending.n} 笔已签收订单（¥${reports_fmtInt(d.pending.gmv)}）待平台账单勾对后计入。</div></div>
       <div class="panel"><h3>差异单统计（勾对匹配率 ${rc.match_rate}%）</h3>
@@ -570,13 +570,13 @@ async function reports_finView() {
           { label: "存在差异", value: rc.diff_n, color: "#E5484D" }], { center: rc.match_rate + "%", centerSub: "匹配率" })}
         <table style="margin-top:8px"><tr><th>差异归类</th><th>笔数</th><th>差异金额</th></tr>
         ${d.diff_categories.map((c) => `<tr><td>${esc(c.reason)}</td><td>${c.n}</td>
-          <td style="color:${c.amount < 0 ? "#E5484D" : "#02997A"}">¥${c.amount}</td></tr>`).join("")}
+          <td style="color:${c.amount < 0 ? "#E5484D" : "#027A63"}">¥${c.amount}</td></tr>`).join("")}
         ${d.diff_categories.length ? "" : '<tr><td colspan="3" class="muted">全部账单自动匹配，无差异 ✓</td></tr>'}</table></div>
     </div>
     <div class="grid2">
       <div class="panel"><h3>损益走势（按下单时段 · 已勾对口径）</h3>
         ${reports_chartLines(
-          [{ name: "收入", color: "#1E2761", data: d.trend.map((t2) => t2.revenue), dots: true },
+          [{ name: "收入", color: "#0B5FA5", data: d.trend.map((t2) => t2.revenue), dots: true },
            { name: "毛利", color: "#02C39A", data: d.trend.map((t2) => t2.gross), fill: true, dots: true },
            { name: "毛利率%", color: "#F5A623", data: d.trend.map((t2) => t2.margin_pct), axis: "y2", dash: true }],
           d.trend.map((t2) => t2.bucket.slice(5)), { h: 220 })}</div>
@@ -593,7 +593,7 @@ async function reports_finView() {
       <table style="margin-top:8px"><tr><th>店铺</th><th>订单</th><th>收入</th><th>商品成本</th><th>平台费</th><th>毛利</th><th>毛利率</th></tr>
       ${d.by_shop.map((r) => `<tr><td>${esc(r.dim)}</td><td class="muted">${r.n}</td><td>¥${reports_fmtInt(r.revenue)}</td>
         <td class="muted">¥${reports_fmtInt(r.cogs)}</td><td class="muted">¥${reports_fmtInt(r.fees)}</td>
-        <td style="color:${r.gross < 0 ? "#E5484D" : "#02997A"}"><b>¥${reports_fmtInt(r.gross)}</b></td>
+        <td style="color:${r.gross < 0 ? "#E5484D" : "#027A63"}"><b>¥${reports_fmtInt(r.gross)}</b></td>
         <td>${r.margin_pct}%</td></tr>`).join("")}
       ${d.by_shop.length ? "" : '<tr><td colspan="7" class="muted">暂无已勾对订单，等财务对账任务跑一轮后这里会出现数据。</td></tr>'}</table></div>`;
 }
@@ -618,7 +618,7 @@ async function reports_kpiView() {
         <span class="spacer"></span>${reports_exportBtn("kpis")}</div>
         ${reports_chartLines(
           [{ name: "今日GMV", color: "#02C39A", data: rows.map((r) => r.gmv_today), fill: true },
-           { name: "今日订单", color: "#1E2761", data: rows.map((r) => r.orders_today), axis: "y2" }],
+           { name: "今日订单", color: "#0B5FA5", data: rows.map((r) => r.orders_today), axis: "y2" }],
           times, { h: 230 })}</div>
       <div class="panel"><h3>自动化率与例外走势</h3>
         ${reports_chartLines(
@@ -655,28 +655,28 @@ registerPage("reports", "报表中心", "📈", async () => {
  * ================================================================ */
 
 const REPORTS_BS_CSS = `
-.reports-bs{margin:-22px -26px;min-height:100vh;background:radial-gradient(1200px 600px at 70% -10%,#16224A 0%,#0B1026 55%);color:#E6ECFF;padding:26px 30px;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+.reports-bs{margin:-26px -30px;min-height:100vh;background:radial-gradient(1200px 600px at 70% -10%,#16224A 0%,#0B1026 55%);color:#E6ECFF;padding:26px 30px;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
 .reports-bs-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:20px;border-bottom:1px solid #1D2A4A;padding-bottom:14px}
 .reports-bs-title{font-size:24px;font-weight:800;letter-spacing:2px;color:#fff}
-.reports-bs-title small{color:#02C39A;font-weight:400;font-size:12px;letter-spacing:1px;margin-left:12px}
-.reports-bs-clock{font-size:16px;color:#8FA0CE;font-variant-numeric:tabular-nums}
+.reports-bs-title small{color:#02C39A;font-weight:400;font-size:15px;letter-spacing:1px;margin-left:12px}
+.reports-bs-clock{font-size:16px;color:#B9C8E8;font-variant-numeric:tabular-nums}
 .reports-bs-kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:16px;margin-bottom:20px}
 .reports-bs-kpi{background:linear-gradient(160deg,#131D3D,#0E1630);border:1px solid #1D2A4A;border-radius:14px;padding:18px 20px;position:relative;overflow:hidden}
 .reports-bs-kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:#02C39A}
 .reports-bs-kpi.warn::before{background:#E5484D}
 .reports-bs-num{font-size:34px;font-weight:800;color:#fff;font-variant-numeric:tabular-nums;line-height:1.15}
 .reports-bs-num.mint{color:#02E3B2}.reports-bs-num.red{color:#FF6B70}
-.reports-bs-kpi .t{color:#8FA0CE;font-size:12px;margin-top:6px;letter-spacing:1px}
+.reports-bs-kpi .t{color:#B9C8E8;font-size:15px;margin-top:6px;letter-spacing:1px}
 .reports-bs-grid{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:16px}
 .reports-bs-panel{background:#0F1733;border:1px solid #1D2A4A;border-radius:14px;padding:16px 18px}
-.reports-bs-panel h4{color:#AEBBDD;font-size:13px;font-weight:600;letter-spacing:1px;margin-bottom:12px}
+.reports-bs-panel h4{color:#AEBBDD;font-size:16px;font-weight:600;letter-spacing:1px;margin-bottom:12px}
 .reports-bs-feed{max-height:300px;overflow:hidden}
-.reports-bs-feed .it{display:flex;gap:10px;padding:6px 0;border-bottom:1px dashed #1A2547;font-size:12px;color:#C6D2F0}
-.reports-bs-feed .tm{color:#5A6B99;font-variant-numeric:tabular-nums;white-space:nowrap}
+.reports-bs-feed .it{display:flex;gap:10px;padding:6px 0;border-bottom:1px dashed #1A2547;font-size:15px;color:#C6D2F0}
+.reports-bs-feed .tm{color:#A9BCD9;font-variant-numeric:tabular-nums;white-space:nowrap}
 .reports-bs-feed .dot{width:7px;height:7px;border-radius:50%;background:#02C39A;margin-top:4px;flex:none}
 .reports-bs-feed .dot.exception,.reports-bs-feed .dot.error,.reports-bs-feed .dot.alert{background:#FF6B70}
 .reports-bs-feed .dot.manual{background:#F5A623}
-.reports-bs-foot{margin-top:16px;color:#5A6B99;font-size:11px;text-align:center;letter-spacing:2px}
+.reports-bs-foot{margin-top:16px;color:#A9BCD9;font-size:15px;text-align:center;letter-spacing:2px}
 `;
 
 /* 大数字滚动动画：从上一次的值缓动到新值 */
@@ -715,7 +715,7 @@ registerPage("bigscreen", "数据大屏", "🖥️", async () => {
   setTimeout(() => window.reports_bsAnimate(), 60);
   return `<style>${REPORTS_BS_CSS}</style><div class="reports-bs">
     <div class="reports-bs-head">
-      <div class="reports-bs-title">AutoERP 实时经营大屏<small>REAL-TIME OPERATIONS</small></div>
+      <div class="reports-bs-title">跃航 ERP 实时经营大屏<small>REAL-TIME OPERATIONS</small></div>
       <div class="reports-bs-clock">${esc(d.clock)} · 每 5 秒自动刷新</div>
     </div>
     <div class="reports-bs-kpis">
@@ -760,12 +760,12 @@ registerPage("bigscreen", "数据大屏", "🖥️", async () => {
       </div>
     </div>
     <div style="margin-top:16px;display:flex;gap:12px;align-items:center;background:#0F1733;border:1px solid #1D2A4A;border-radius:12px;padding:10px 16px;overflow:hidden">
-      <span style="color:#F5A623;font-weight:700;font-size:12px;white-space:nowrap">🔥 今日热销</span>
-      ${d.top_skus.map((r, i) => `<span style="white-space:nowrap;font-size:12px;color:#C6D2F0">
+      <span style="color:#F5A623;font-weight:700;font-size:15px;white-space:nowrap">🔥 今日热销</span>
+      ${d.top_skus.map((r, i) => `<span style="white-space:nowrap;font-size:15px;color:#C6D2F0">
         <b style="color:${["#02E3B2", "#7B9DFF", "#F5A623", "#B78CFF", "#FF6B70"][i % 5]}">TOP${i + 1}</b>
-        ${esc(r.sku)} · ${r.units}件 · ¥${reports_fmtShort(r.gmv)}</span>`).join('<span style="color:#31406B">|</span>')}
-      ${d.top_skus.length ? "" : '<span style="color:#5A6B99;font-size:12px">今日暂无成交</span>'}
+        ${esc(r.sku)} · ${r.units}件 · ¥${reports_fmtShort(r.gmv)}</span>`).join('<span style="color:#93A7CC">|</span>')}
+      ${d.top_skus.length ? "" : '<span style="color:#A9BCD9;font-size:15px">今日暂无成交</span>'}
     </div>
-    <div class="reports-bs-foot">AUTOERP · 数据每 5 秒自动刷新 · KPI 快照每 20 秒采样 · 适合投屏展示</div>
+    <div class="reports-bs-foot">跃航 ERP · 数据每 5 秒自动刷新 · KPI 快照每 20 秒采样 · 适合投屏展示</div>
   </div>`;
 }, { order: 17 });
