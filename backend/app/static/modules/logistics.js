@@ -49,8 +49,8 @@
         <td>${esc(s.waybill)}</td><td class="muted">${esc(s.platform_no || "-")}</td>
         <td>${esc(s.carrier_name || "-")}</td><td>${esc(s.region)}</td>
         <td>${s.bill_weight}kg</td><td>¥${s.fee}<div class="muted">时效 ${s.eta_hours}h</div></td>
-        <td><span class="pill">${esc(s.node)}</span>${s.urged ? '<span class="pill" style="color:#B77800">已催单</span>' : ""}</td>
-        <td>${lgBadge(s.status)}${s.exception_reason ? `<div class="muted" style="color:#E5484D">${esc(s.exception_reason)}</div>` : ""}</td>
+        <td><span class="pill">${esc(s.node)}</span>${s.urged ? '<span class="pill" style="color:#92580A">已催单</span>' : ""}</td>
+        <td>${lgBadge(s.status)}${s.exception_reason ? `<div class="muted" style="color:#C81E2B">${esc(s.exception_reason)}</div>` : ""}</td>
         <td class="muted">${s.created}</td>
         <td><button class="btn sm ghost" onclick="logistics_showTracks(${s.id})">轨迹</button>
           <button class="btn sm ghost" onclick="logistics_showWaybill(${s.id})">面单</button></td></tr>`).join("")}
@@ -98,7 +98,7 @@
           <span class="muted">滞留阈值(秒)</span><input id="lg-stall" type="number" value="${cfg.thresholds.stall_sec}" style="max-width:90px">
           <span class="muted">超时未签收(秒)</span><input id="lg-timeout" type="number" value="${cfg.thresholds.timeout_sec}" style="max-width:90px">
         </div>
-        <div style="margin-bottom:8px"><b style="font-size:13px">区域指定承运商</b><span class="muted">（指定后该区域强制使用，优先于比价策略）</span>
+        <div style="margin-bottom:8px"><b style="font-size:16px">区域指定承运商</b><span class="muted">（指定后该区域强制使用，优先于比价策略）</span>
           <div class="row" style="margin-top:6px;flex-wrap:wrap">
           ${f.regions.map(rg => `<span class="muted">${rg}</span>
             <select id="lg-pref-${rg}" data-lg-pref="${rg}">
@@ -136,7 +136,7 @@
       const mx = Math.max(...rows.map(r => r.n), 1);
       return rows.map(r => `<div class="row" style="margin-bottom:4px">
         <span class="muted" style="width:86px;display:inline-block">${esc(r.label)}</span>
-        <span style="display:inline-block;height:8px;border-radius:4px;background:#02C39A;width:${Math.max(2, Math.round(r.n / mx * 120))}px"></span>
+        <span style="display:inline-block;height:8px;border-radius:4px;background:#027A63;width:${Math.max(2, Math.round(r.n / mx * 120))}px"></span>
         <span>${r.n}</span>${r.fee != null ? `<span class="muted">¥${r.fee}</span>` : ""}</div>`).join("");
     };
     const maxN = Math.max(...a.by_carrier.map(r => r.n), 1);
@@ -165,17 +165,17 @@
       <div class="panel"><h3>📊 承运商对比（发货量 / 平均时效 / 达成率 / 异常率 / 运费）</h3>
         <table><tr><th>承运商</th><th>发货量</th><th>标称时效</th><th>实际平均(演示分)</th><th>时效达成</th><th>异常率</th><th>运费合计</th></tr>
         ${a.by_carrier.map(r => `<tr><td>${esc(r.name)}${r.enabled ? "" : '<span class="pill">停用</span>'}</td>
-          <td><div class="row"><span style="display:inline-block;height:8px;border-radius:4px;background:#02C39A;width:${Math.round(r.n / maxN * 90)}px"></span> ${r.n}</div></td>
+          <td><div class="row"><span style="display:inline-block;height:8px;border-radius:4px;background:#027A63;width:${Math.round(r.n / maxN * 90)}px"></span> ${r.n}</div></td>
           <td class="muted">${r.avg_hours}h</td>
           <td>${r.avg_min == null ? '<span class="muted">-</span>' : r.avg_min + " 分"}</td>
-          <td>${r.ontime_rate == null ? '<span class="muted">-</span>' : `<b style="color:${r.ontime_rate >= 80 ? "#02997A" : "#B77800"}">${r.ontime_rate}%</b>`}</td>
-          <td style="color:${r.ex_rate > 15 ? "#E5484D" : "#02997A"}">${r.ex_rate}%</td>
+          <td>${r.ontime_rate == null ? '<span class="muted">-</span>' : `<b style="color:${r.ontime_rate >= 80 ? "#027A63" : "#92580A"}">${r.ontime_rate}%</b>`}</td>
+          <td style="color:${r.ex_rate > 15 ? "#C81E2B" : "#027A63"}">${r.ex_rate}%</td>
           <td>¥${r.fee}</td></tr>`).join("")}</table></div>
       <div class="panel"><h3>🗺 区域时效热度</h3>
         <table><tr><th>区域</th><th>包裹</th><th>已签收</th><th>异常</th><th>平均签收时长(演示分)</th><th>运费</th></tr>
         ${a.by_region.map(r => `<tr><td>${esc(r.region)}</td><td>${r.n}</td><td class="muted">${r.signed}</td>
-          <td style="color:${r.ex ? "#E5484D" : "#02997A"}">${r.ex}</td>
-          <td>${r.avg_min == null ? '<span class="muted">-</span>' : `<b style="color:${r.avg_min > 3 ? "#B77800" : "#02997A"}">${r.avg_min} 分</b>`}</td>
+          <td style="color:${r.ex ? "#C81E2B" : "#027A63"}">${r.ex}</td>
+          <td>${r.avg_min == null ? '<span class="muted">-</span>' : `<b style="color:${r.avg_min > 3 ? "#92580A" : "#027A63"}">${r.avg_min} 分</b>`}</td>
           <td class="muted">¥${r.fee}</td></tr>`).join("")}</table>
         <p class="muted" style="margin-top:8px">运费总支出 <b>¥${a.summary.total_fee}</b> · 单均运费 <b>¥${a.summary.avg_fee}</b> · 占已发货 GMV <b>${a.summary.fee_ratio}%</b>（计入成本分析）</p></div>
     </div>
@@ -206,8 +206,8 @@
       ${pl.rows.map(p => `<tr><td>${esc(p.carrier_name)}（${esc(p.code)}）</td>
         <td class="muted">${esc(p.prefix)}${p.start_no} ~ ${esc(p.prefix)}${p.end_no}</td>
         <td>${p.total}</td>
-        <td><b style="color:${p.remaining < 100 ? "#E5484D" : "#02997A"}">${p.remaining}</b></td>
-        <td><div class="row"><span style="display:inline-block;height:8px;border-radius:4px;background:${p.used_pct > 90 ? "#E5484D" : "#02C39A"};width:${Math.max(2, Math.round(p.used_pct))}px;max-width:100px"></span> ${p.used_pct}%</div></td></tr>`).join("")}
+        <td><b style="color:${p.remaining < 100 ? "#C81E2B" : "#027A63"}">${p.remaining}</b></td>
+        <td><div class="row"><span style="display:inline-block;height:8px;border-radius:4px;background:${p.used_pct > 90 ? "#C81E2B" : "#027A63"};width:${Math.max(2, Math.round(p.used_pct))}px;max-width:100px"></span> ${p.used_pct}%</div></td></tr>`).join("")}
       </table>
       <div class="row" style="margin-top:10px">
         <select id="lg-pool-carrier">${c.rows.map(r => `<option value="${r.id}">${esc(r.name)}</option>`).join("")}</select>
@@ -219,13 +219,13 @@
     <div class="panel"><h3>🧾 运费对账（承运商账单 vs 模板应收，差异自动告警）</h3>
       <div class="row" style="margin-bottom:8px">
         <span class="pill">已核对 ${bc.summary.n} 票</span>
-        <span class="pill" style="color:#02997A">匹配率 ${bc.summary.match_rate}%</span>
-        <span class="pill" style="color:${bc.summary.diff_n ? "#E5484D" : "#02997A"}">差异 ${bc.summary.diff_n} 票 / ¥${bc.summary.diff_amount}</span>
+        <span class="pill" style="color:#027A63">匹配率 ${bc.summary.match_rate}%</span>
+        <span class="pill" style="color:${bc.summary.diff_n ? "#C81E2B" : "#027A63"}">差异 ${bc.summary.diff_n} 票 / ¥${bc.summary.diff_amount}</span>
       </div>
       <table><tr><th>运单号</th><th>承运商</th><th>账单金额</th><th>模板应收</th><th>差异</th><th>结果</th><th>核对时间</th></tr>
       ${bc.rows.map(r => `<tr><td>${esc(r.waybill)}</td><td>${esc(r.carrier_name || "-")}</td>
         <td>¥${r.billed}</td><td class="muted">¥${r.expected}</td>
-        <td style="color:${r.diff ? "#E5484D" : "#02997A"}">${r.diff > 0 ? "+" : ""}${r.diff}</td>
+        <td style="color:${r.diff ? "#C81E2B" : "#027A63"}">${r.diff > 0 ? "+" : ""}${r.diff}</td>
         <td><span class="badge ${r.status === "MATCH" ? "b-MATCHED" : "b-DIFF"}">${r.status === "MATCH" ? "已匹配" : "差异"}</span></td>
         <td class="muted">${r.created}</td></tr>`).join("")}</table>
       ${bc.rows.length ? "" : '<div class="muted" style="padding:14px">暂无核对记录：包裹签收后运费对账任务会自动逐票核对。</div>'}</div>`;
@@ -244,7 +244,7 @@
       <table><tr><th>运单号</th><th>平台单号</th><th>承运商</th><th>当前节点</th><th>异常原因</th><th>发货时间</th><th>处理</th></tr>
       ${d.rows.map(s => `<tr><td>${esc(s.waybill)}</td><td class="muted">${esc(s.platform_no || "-")}</td>
         <td>${esc(s.carrier_name || "-")}</td><td><span class="pill">${esc(s.node)}</span></td>
-        <td style="color:#E5484D">${esc(s.exception_reason || "")}</td>
+        <td style="color:#C81E2B">${esc(s.exception_reason || "")}</td>
         <td class="muted">${s.created}</td>
         <td>${s.urged ? '<span class="badge b-ACKED">已催单</span>' : `<button class="btn sm mint" onclick="logistics_urge(${s.id})">催单处理</button>`}
           <button class="btn sm" onclick="logistics_resume(${s.id})">恢复在途</button>
@@ -370,13 +370,13 @@
     const weight = parseFloat($("#lg-qw").value) || 1;
     const region = $("#lg-qr").value;
     const r = await api("/logistics/quote", { method: "POST", body: { weight, region } });
-    if (!r.ok) { $("#lg-quote-result").innerHTML = `<span style="color:#E5484D">${esc(r.msg)}</span>`; return; }
+    if (!r.ok) { $("#lg-quote-result").innerHTML = `<span style="color:#C81E2B">${esc(r.msg)}</span>`; return; }
     $("#lg-quote-result").innerHTML = r.rows.length
       ? `<div class="muted" style="margin-bottom:6px">计费重 ${r.bill_weight}kg · ${esc(r.region)}</div>
         <table><tr><th>承运商</th><th>首重</th><th>续重</th><th>时效</th><th>运费</th></tr>
-        ${r.rows.map((a, i) => `<tr><td>${esc(a.name)}${i === 0 ? ' <span class="pill" style="color:#02997A">最便宜</span>' : ""}</td>
+        ${r.rows.map((a, i) => `<tr><td>${esc(a.name)}${i === 0 ? ' <span class="pill" style="color:#027A63">最便宜</span>' : ""}</td>
           <td class="muted">${esc(a.first)}</td><td class="muted">${esc(a.cont)}</td>
-          <td class="muted">${a.avg_hours}h</td><td><b style="color:${i === 0 ? "#02997A" : "inherit"}">¥${a.fee}</b></td></tr>`).join("")}</table>`
+          <td class="muted">${a.avg_hours}h</td><td><b style="color:${i === 0 ? "#027A63" : "inherit"}">¥${a.fee}</b></td></tr>`).join("")}</table>`
       : '<span class="muted">该区域暂无可用承运商模板</span>';
   };
 
@@ -457,9 +457,9 @@
         <span class="spacer"></span><button class="btn sm ghost" onclick="logistics_closeModal()">✕ 关闭</button></div>
       <div class="muted" style="margin:6px 0 10px">
         订单 ${esc(s.platform_no || "-")} · ${esc(s.receiver || "")} · ${esc(s.region)} · 计费重 ${s.bill_weight}kg · 运费 ¥${s.fee}
-        ${lgBadge(s.status)}${s.exception_reason ? ` <span style="color:#E5484D">${esc(s.exception_reason)}</span>` : ""}</div>
+        ${lgBadge(s.status)}${s.exception_reason ? ` <span style="color:#C81E2B">${esc(s.exception_reason)}</span>` : ""}</div>
       <div class="row" style="margin-bottom:12px">${d.stages.map((st, i) =>
-        `<span class="pill" style="${i <= doneIdx ? "background:#E0F7F1;color:#02997A" : ""}">${i <= doneIdx ? "✓ " : ""}${st}</span>${i < d.stages.length - 1 ? '<span class="muted">→</span>' : ""}`).join("")}</div>
+        `<span class="pill" style="${i <= doneIdx ? "background:#E0F7F1;color:#027A63" : ""}">${i <= doneIdx ? "✓ " : ""}${st}</span>${i < d.stages.length - 1 ? '<span class="muted">→</span>' : ""}`).join("")}</div>
       <div class="feed">${d.tracks.slice().reverse().map(t =>
         `<div class="it"><span class="tm">${t.time}</span><span><b>${esc(t.node)}</b> · ${esc(t.info)}</span></div>`).join("")}</div>
     </div>`;
