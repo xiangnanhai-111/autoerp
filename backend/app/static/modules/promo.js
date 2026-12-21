@@ -189,7 +189,7 @@ window.promo_saveCamp = async () => {
   const url = promo_cache.editId ? `/promo/campaigns/${promo_cache.editId}` : "/promo/campaigns";
   const r = await api(url, { method: "POST", body });
   if (r.ok) { promo_cache.editId = 0; route(); }
-  else $("#promo-form-msg").innerHTML = `<span style="color:#E5484D">✗ ${esc(r.msg)}</span>`;
+  else $("#promo-form-msg").innerHTML = `<span style="color:#C81E2B">✗ ${esc(r.msg)}</span>`;
 };
 
 window.promo_toggleCamp = async (id) => { await api(`/promo/campaigns/${id}/toggle`, { method: "POST" }); route(); };
@@ -219,9 +219,9 @@ window.promo_simulate = async () => {
     items: sku ? [{ sku, qty }] : [] };
   const r = await api("/promo/simulate", { method: "POST", body });
   const out = $("#promo-sim-out");
-  if (!r.ok) { out.innerHTML = `<span style="color:#E5484D">✗ ${esc(r.msg)}</span>`; return; }
+  if (!r.ok) { out.innerHTML = `<span style="color:#C81E2B">✗ ${esc(r.msg)}</span>`; return; }
   if (!r.matched.length) { out.innerHTML = `订单 ¥${r.amount}：<b>未命中任何进行中的活动</b>`; return; }
-  out.innerHTML = `订单 ¥${r.amount} 命中 ${r.matched.length} 个活动，合计优惠 <b style="color:#02997A">¥${r.total_discount}</b>，
+  out.innerHTML = `订单 ¥${r.amount} 命中 ${r.matched.length} 个活动，合计优惠 <b style="color:#027A63">¥${r.total_discount}</b>，
     到手 ¥${r.final_amount}<br>` + r.matched.map(m =>
       `· ${esc(m.name)}（${esc(m.ptype_label)}）${m.discount ? `优惠 ¥${m.discount}` : ""}${m.gift ? ` 赠 ${esc(m.gift.sku)} ×${m.gift.qty}` : ""}`).join("<br>");
 };
@@ -242,7 +242,7 @@ async function promo_rCoupons() {
         <td><span class="pill">${esc(t.ctype_label)}</span></td>
         <td class="muted">${t.threshold ? `满¥${t.threshold}` : "无门槛"} / ${esc(t.value_label)}</td>
         <td class="muted">${esc(t.period)}</td>
-        <td>${t.total} / ${t.issued} / <b style="color:#02997A">${t.used}</b>
+        <td>${t.total} / ${t.issued} / <b style="color:#027A63">${t.used}</b>
             <div class="muted">剩余可发 ${t.remain}</div></td>
         <td><button class="btn sm mint" ${t.remain ? "" : "disabled"} onclick="promo_issue(${t.id})">发券</button>
             <button class="btn sm ghost" ${t.issued ? "" : "disabled"} onclick="promo_exportCodes(${t.id})">导出</button></td>
@@ -283,7 +283,7 @@ async function promo_rCoupons() {
       <div class="panel"><h3>券成本分摊（按核销店铺）</h3>
         <table><tr><th>店铺</th><th>核销张数</th><th>分摊成本</th></tr>
         ${d.cost_by_shop.map(r => `<tr><td>${esc(r.shop)}</td><td>${r.n}</td>
-          <td style="color:#B77800">¥${r.cost}</td></tr>`).join("")}</table>
+          <td style="color:#92580A">¥${r.cost}</td></tr>`).join("")}</table>
         ${d.cost_by_shop.length ? "" : '<div class="muted" style="padding:12px">暂无核销记录。</div>'}
       </div>
     </div>
@@ -319,7 +319,7 @@ window.promo_createTpl = async () => {
     total: $("#promo-t-total").value, valid_from: $("#promo-t-from").value, valid_to: $("#promo-t-to").value,
   }});
   if (r.ok) route();
-  else $("#promo-tpl-msg").innerHTML = `<span style="color:#E5484D">✗ ${esc(r.msg)}</span>`;
+  else $("#promo-tpl-msg").innerHTML = `<span style="color:#C81E2B">✗ ${esc(r.msg)}</span>`;
 };
 window.promo_redeem = async () => {
   const r = await api("/promo/coupons/redeem", { method: "POST", body: {
@@ -327,8 +327,8 @@ window.promo_redeem = async () => {
     shop_id: $("#promo-r-shop").value,
   }});
   $("#promo-redeem-msg").innerHTML = r.ok
-    ? `<span style="color:#02997A">✓ ${esc(r.msg)}</span>`
-    : `<span style="color:#E5484D">✗ ${esc(r.msg)}</span>`;
+    ? `<span style="color:#027A63">✓ ${esc(r.msg)}</span>`
+    : `<span style="color:#C81E2B">✗ ${esc(r.msg)}</span>`;
   if (r.ok) setTimeout(route, 1200);
 };
 
@@ -350,7 +350,7 @@ async function promo_rEffect() {
     <div class="panel"><h3>促销带动效果 · 按店铺</h3>
       <table><tr><th>店铺</th><th>命中订单</th><th>带动GMV</th><th>活动优惠</th><th>券成本分摊</th></tr>
       ${d.by_shop.map(s => `<tr><td>${esc(s.shop)}</td><td>${s.hits}</td><td>¥${s.gmv}</td>
-        <td style="color:#B77800">¥${s.discount}</td><td style="color:#B77800">¥${s.coupon_cost}</td></tr>`).join("")}</table>
+        <td style="color:#92580A">¥${s.discount}</td><td style="color:#92580A">¥${s.coupon_cost}</td></tr>`).join("")}</table>
       ${d.by_shop.length ? "" : '<div class="muted" style="padding:12px">暂无命中数据。</div>'}</div>
   </div>
 
@@ -364,12 +364,12 @@ async function promo_rEffect() {
       <td>${r.hits}</td>
       <td>¥${r.gmv}
         <div style="height:5px;border-radius:3px;background:#EDF2FB;margin-top:4px">
-          <div style="height:5px;border-radius:3px;background:#02C39A;width:${Math.round(r.gmv / maxGmv * 100)}%"></div>
+          <div style="height:5px;border-radius:3px;background:#027A63;width:${Math.round(r.gmv / maxGmv * 100)}%"></div>
         </div></td>
-      <td style="color:#B77800">¥${r.discount}</td>
-      <td style="color:#B77800">¥${r.gift_cost}${r.gift_n ? `<div class="muted">${r.gift_n} 件</div>` : ""}</td>
+      <td style="color:#92580A">¥${r.discount}</td>
+      <td style="color:#92580A">¥${r.gift_cost}${r.gift_n ? `<div class="muted">${r.gift_n} 件</div>` : ""}</td>
       <td>${r.roi === null ? '<span class="muted">无成本投入</span>'
-          : `<b style="color:${r.roi >= 5 ? "#02997A" : "#E5484D"}">${r.roi}</b>`}</td>
+          : `<b style="color:${r.roi >= 5 ? "#027A63" : "#C81E2B"}">${r.roi}</b>`}</td>
       <td>${r.hits ? `<button class="btn sm ghost" onclick="promo_showHits(${r.id})">明细</button>` : ""}</td>
     </tr>`).join("")}</table>
     <p class="muted" style="margin-top:8px">ROI = 带动GMV ÷（优惠总额 + 赠品成本），≥5 视为健康（绿色）。命中数据由定时扫描持续累积。</p>
@@ -381,7 +381,7 @@ async function promo_rEffect() {
     ${drill.rows.map(h => `<tr>
       <td class="muted">${h.time}</td><td>${esc(h.platform_no || ("#" + h.order_id))}</td>
       <td class="muted">${esc(h.shop_name || "-")}</td><td>${badge(h.order_status)}</td>
-      <td>¥${h.order_amount}</td><td style="color:#B77800">¥${h.discount_amount}</td>
+      <td>¥${h.order_amount}</td><td style="color:#92580A">¥${h.discount_amount}</td>
     </tr>`).join("")}</table>
     <div class="pager"><span class="muted">共 ${drill.total} 条</span>
       <button class="btn ghost sm" ${hp <= 1 ? "disabled" : ""} onclick="promo_hitsPage(${hp - 1})">上一页</button>
@@ -410,7 +410,7 @@ async function promo_rCalendar() {
       ${d.rows.map(e => `<tr>
         <td><b>${esc(e.name)}</b>${e.note ? `<div class="muted">${esc(e.note)}</div>` : ""}</td>
         <td class="muted">${esc(e.date_start)} ~ ${esc(e.date_end)}</td>
-        <td><b style="color:${e.factor >= 2.5 ? "#E5484D" : e.factor >= 1.8 ? "#B77800" : "#02997A"}">×${e.factor}</b></td>
+        <td><b style="color:${e.factor >= 2.5 ? "#C81E2B" : e.factor >= 1.8 ? "#92580A" : "#027A63"}">×${e.factor}</b></td>
         <td>${e.preset ? '<span class="pill">预置</span>' : '<span class="pill">自定义</span>'}</td>
         <td>${e.preset ? "" : `<button class="btn sm red" onclick="promo_delCal(${e.id})">删除</button>`}</td>
       </tr>`).join("")}</table>
@@ -448,7 +448,7 @@ window.promo_addCal = async () => {
     date_end: $("#promo-e-end").value, factor: $("#promo-e-factor").value,
   }});
   if (r.ok) route();
-  else $("#promo-cal-msg").innerHTML = `<span style="color:#E5484D">✗ ${esc(r.msg)}</span>`;
+  else $("#promo-cal-msg").innerHTML = `<span style="color:#C81E2B">✗ ${esc(r.msg)}</span>`;
 };
 window.promo_delCal = async (id) => {
   const r = await api(`/promo/calendar/${id}/del`, { method: "POST" });
@@ -473,8 +473,8 @@ registerPage("promo", "促销引擎", "🎁", async () => {
     <div class="cards">
       <div class="card"><div class="v mint">${ov.active}</div><div class="t">进行中活动</div></div>
       <div class="card"><div class="v">${ov.today_hits}</div><div class="t">今日命中订单</div></div>
-      <div class="card"><div class="v" style="color:#B77800">¥${ov.total_discount}</div><div class="t">累计优惠（活动+券）</div></div>
-      <div class="card"><div class="v" style="color:#B77800">¥${ov.gift_cost}</div><div class="t">赠品成本</div></div>
+      <div class="card"><div class="v" style="color:#92580A">¥${ov.total_discount}</div><div class="t">累计优惠（活动+券）</div></div>
+      <div class="card"><div class="v" style="color:#92580A">¥${ov.gift_cost}</div><div class="t">赠品成本</div></div>
     </div>
     <div class="tabs">${tabs.map(([k, v]) =>
       `<button class="${tab === k ? "on" : ""}" onclick="promo_setTab('${k}')">${v}</button>`).join("")}</div>
