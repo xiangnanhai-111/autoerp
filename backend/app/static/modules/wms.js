@@ -25,7 +25,7 @@ function wmsHeatBar(h) {
   return `<div class="row" style="gap:8px;margin-bottom:4px">
     <span class="muted" style="width:34px">${esc(h.aisle)}巷</span>
     <div style="flex:1;background:#EDF1FB;border-radius:6px;height:14px;overflow:hidden">
-      <div style="width:${h.rate}%;height:100%;background:${h.pending ? "#B77800" : "#02C39A"}"></div></div>
+      <div style="width:${h.rate}%;height:100%;background:${h.pending ? "#92580A" : "#027A63"}"></div></div>
     <span class="muted" style="width:130px">绑定 ${h.bound}/${h.total}${h.pending ? ` · 待拣 ${h.pending}` : ""}</span>
   </div>`;
 }
@@ -47,7 +47,7 @@ async function wmsWaveTab(s) {
     <div class="panel"><h3>巷道热力（绑定率 / 待拣压力）</h3>
       ${heat.rows.map(wmsHeatBar).join("")}
       ${k.aisle_dist.length ? `<div class="muted" style="margin-top:6px">待拣任务分布：${k.aisle_dist.map(a => `${esc(a.aisle)}巷 ${a.n}`).join(" · ")}</div>` : ""}
-      ${k.by_picker.length ? `<div style="margin-top:8px"><b style="font-size:12px">拣货员绩效</b><div>
+      ${k.by_picker.length ? `<div style="margin-top:8px"><b style="font-size:15px">拣货员绩效</b><div>
         ${k.by_picker.map(p => `<span class="pill">${esc(p.name)}（${esc(p.wh_name)}）：${p.waves} 波 / ${p.picked} 件次</span>`).join("")}</div></div>` : ""}</div>
   </div>`;
 
@@ -62,7 +62,7 @@ async function wmsWaveTab(s) {
       <td><b>${esc(w.code)}</b></td><td>${esc(w.wh_name)}</td>
       <td>${esc(w.picker || "-")}</td>
       <td>${w.order_count}</td><td>${w.task_count}</td>
-      <td>${w.pending ? `<b style="color:#B77800">${w.pending}</b>` : '<span class="muted">0</span>'}</td>
+      <td>${w.pending ? `<b style="color:#92580A">${w.pending}</b>` : '<span class="muted">0</span>'}</td>
       <td>${wmsBadge(w.status)}</td><td class="muted">${w.created}</td>
       <td><button class="btn sm ghost" onclick="wms_wave(${w.id})">明细</button>
         ${w.status === "PICKING" ? `<button class="btn sm mint" onclick="wms_pickAll(${w.id})">整波拣完</button>` : ""}
@@ -165,7 +165,7 @@ async function wmsCountTab(s) {
       <td><b>${esc(c.code)}</b></td><td>${esc(c.wh_name)}</td>
       <td>${wmsBadge(c.ctype)}${c.category ? `<div class="muted">${esc(c.category)}</div>` : ""}</td>
       <td>${c.n_items}</td><td class="muted">${c.n_recorded}/${c.n_items}</td>
-      <td>${c.n_diff ? `<b style="color:#E5484D">${c.n_diff}</b>` : '<span class="muted">0</span>'}</td>
+      <td>${c.n_diff ? `<b style="color:#C81E2B">${c.n_diff}</b>` : '<span class="muted">0</span>'}</td>
       <td>${wmsBadge(c.status)}</td><td class="muted">${c.created}</td>
       <td><button class="btn sm ghost" onclick="wms_count(${c.id})">明细</button></td>
     </tr>`).join("")}</table>
@@ -195,7 +195,7 @@ async function wmsCountTab(s) {
           <td>${esc(i.sku)}</td><td>${esc(i.pname)}</td><td class="muted">${esc(i.category)}</td>
           <td>${i.book_qty}</td>
           <td>${i.real_qty != null ? `<b>${i.real_qty}</b>` : '<span class="muted">未录入</span>'}</td>
-          <td>${i.diff ? `<b style="color:${i.diff < 0 ? "#E5484D" : "#02997A"}">${i.diff > 0 ? "+" : ""}${i.diff}</b>` : '<span class="muted">0</span>'}</td>
+          <td>${i.diff ? `<b style="color:${i.diff < 0 ? "#C81E2B" : "#027A63"}">${i.diff > 0 ? "+" : ""}${i.diff}</b>` : '<span class="muted">0</span>'}</td>
           <td>${c.status === "COUNTING" ? `<button class="btn sm ghost" onclick="wms_record(${c.id},${i.id},${i.book_qty})">录入</button>` : ""}</td>
         </tr>`).join("")}</table></div>`;
     } catch (e) { state.wms_count = 0; }
@@ -212,7 +212,7 @@ async function wmsTransferTab(s) {
     ${sg.rows.map(r => `<tr>
       <td>${esc(r.sku)}<div class="muted">${esc(r.name)}</div></td>
       <td>${esc(r.from_name)}（${r.from_avail}）</td>
-      <td style="color:#E5484D">${esc(r.to_name)}（${r.to_avail}）</td>
+      <td style="color:#C81E2B">${esc(r.to_name)}（${r.to_avail}）</td>
       <td><b>×${r.qty}</b></td>
       <td><button class="btn sm mint" onclick="wms_accept(${r.product_id},${r.from_wh},${r.to_wh},${r.qty})">采纳建单</button></td>
     </tr>`).join("")}</table>
@@ -221,7 +221,7 @@ async function wmsTransferTab(s) {
     <table><tr><th>时间</th><th>SKU</th><th>仓库</th><th>变动</th><th>类型</th><th>关联单据</th></tr>
     ${lg.rows.map(l => `<tr>
       <td class="muted">${l.time}</td><td>${esc(l.sku)}</td><td>${esc(l.wh_name)}</td>
-      <td style="color:${l.delta < 0 ? "#E5484D" : "#02997A"}">${l.delta > 0 ? "+" : ""}${l.delta}</td>
+      <td style="color:${l.delta < 0 ? "#C81E2B" : "#027A63"}">${l.delta > 0 ? "+" : ""}${l.delta}</td>
       <td class="muted">${{ ADJ: "盘点调整", OUT: "调拨出库", IN: "调拨入库" }[l.type] || l.type}</td>
       <td class="muted">${esc(l.ref)}</td></tr>`).join("")}</table>
     ${lg.rows.length ? "" : '<div class="muted" style="padding:14px">暂无流水：完成盘点调整或调拨出入库后展示。</div>'}</div>`;
