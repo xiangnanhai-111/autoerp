@@ -1,8 +1,8 @@
 /* 会员 CRM 页面：客户列表 / RFM 分层看板 / 复购分析 / 黑名单（联动核心审单规则） */
 
 const CRM_SEG_COLORS = {
-  "重要价值": "#02C39A", "重要保持": "#1E2761", "重要发展": "#4C6FFF", "重要挽留": "#B77800",
-  "一般价值": "#5AB0FF", "一般保持": "#8A94B8", "一般发展": "#9AA6C0", "流失风险": "#E5484D",
+  "重要价值": "#027A63", "重要保持": "#0B5FA5", "重要发展": "#4C6FFF", "重要挽留": "#92580A",
+  "一般价值": "#5AB0FF", "一般保持": "#8A94B8", "一般发展": "#44546E", "流失风险": "#C81E2B",
 };
 const CRM_SEGS = Object.keys(CRM_SEG_COLORS);
 const crmJs = (s) => esc(s).replace(/'/g, "\\'");  // onclick 单引号参数安全转义
@@ -25,7 +25,7 @@ function crmTagPills(c, removable) {
   return tags.map(t => {
     const auto = t.source === "auto";
     const del = removable && !auto
-      ? ` <a href="javascript:void(0)" style="color:#E5484D" onclick="crm_delTag(${c.id},'${crmJs(t.tag)}')">×</a>` : "";
+      ? ` <a href="javascript:void(0)" style="color:#C81E2B" onclick="crm_delTag(${c.id},'${crmJs(t.tag)}')">×</a>` : "";
     return `<span class="pill" style="${auto ? "background:#EDF1FB" : "background:#FFF6E5"}"
       title="${auto ? "自动标签（同步任务维护）" : "手工标签"}">${auto ? "⚙" : "✎"} ${esc(t.tag)}${del}</span>`;
   }).join(" ");
@@ -175,7 +175,7 @@ async function crmRenderDetail(cid) {
           <span><b>¥${o.amount}</b> · ${esc(o.shop || "-")} · ${badge(o.status)}
             <span class="muted">${esc(o.platform_no)}</span>
             ${(o.items || []).map(i => `<span class="pill">${esc(i.sku)} ×${i.qty}</span>`).join(" ")}
-            ${o.exception_reason ? `<div class="muted" style="color:#E5484D">${esc(o.exception_reason)}</div>` : ""}
+            ${o.exception_reason ? `<div class="muted" style="color:#C81E2B">${esc(o.exception_reason)}</div>` : ""}
           </span></div>`).join("") || '<div class="muted" style="padding:12px">暂无订单</div>'}</div>
         <h3 style="margin-top:14px">跟进备注</h3>
         <div class="row" style="gap:6px;margin-bottom:8px">
@@ -187,7 +187,7 @@ async function crmRenderDetail(cid) {
         <div class="feed">${(d.notes || []).map(n => `<div class="it">
           <span class="tm">${n.created}</span>
           <span>${esc(n.note)} <span class="muted">· ${esc(n.operator)}</span>
-            <a href="javascript:void(0)" style="color:#E5484D" onclick="crm_delNote(${c.id},${n.id})">删除</a>
+            <a href="javascript:void(0)" style="color:#C81E2B" onclick="crm_delNote(${c.id},${n.id})">删除</a>
           </span></div>`).join("") || '<div class="muted" style="padding:8px">暂无备注</div>'}</div>
       </div>
     </div>
@@ -206,12 +206,12 @@ async function crmRenderRfm() {
       ${d.rows.map(s => `<div class="card" style="cursor:pointer;border-top:3px solid ${CRM_SEG_COLORS[s.name]}"
           onclick="crm_gotoSeg('${s.name}')">
         <div class="row"><b>${s.name}</b><span class="spacer"></span><span class="pill">${s.rule}</span></div>
-        <div class="v" style="margin-top:6px">${s.n}<span style="font-size:13px;color:#9AA6C0"> 人 · ${s.n_pct}%</span></div>
+        <div class="v" style="margin-top:6px">${s.n}<span style="font-size:16px;color:#44546E"> 人 · ${s.n_pct}%</span></div>
         <div class="t">GMV ¥${Number(s.gmv).toFixed(0)}（占比 ${s.gmv_pct}%）</div>
         <div style="height:6px;background:#EDF1FB;border-radius:3px;margin:6px 0">
           <div style="height:6px;width:${Math.min(100, s.gmv_pct)}%;background:${CRM_SEG_COLORS[s.name]};border-radius:3px"></div></div>
-        <div class="muted" style="font-size:12px">${s.desc}</div>
-        <div class="muted" style="font-size:12px;margin-top:4px">💡 ${s.advice}</div>
+        <div class="muted" style="font-size:15px">${s.desc}</div>
+        <div class="muted" style="font-size:15px;margin-top:4px">💡 ${s.advice}</div>
         ${s.top.length ? `<div style="margin-top:6px">${s.top.map(t =>
           `<span class="pill" title="累计消费 ¥${t.total_amount}">${esc(t.buyer)}</span>`).join(" ")}</div>` : ""}
       </div>`).join("")}
@@ -231,7 +231,7 @@ async function crmRenderRegions() {
       <td>¥${Number(r.gmv).toFixed(0)}</td>
       <td style="width:22%"><div class="row" style="gap:6px"><span>${r.gmv_pct}%</span>
         <div style="flex:1;height:8px;background:#EDF1FB;border-radius:4px">
-          <div style="height:8px;width:${Math.min(100, r.gmv_pct)}%;background:#02C39A;border-radius:4px"></div></div></div></td>
+          <div style="height:8px;width:${Math.min(100, r.gmv_pct)}%;background:#027A63;border-radius:4px"></div></div></div></td>
       <td class="muted">¥${Number(r.avg_ticket).toFixed(2)}</td>
       <td>${r.repurchase_rate}%</td>
       <td>${r.vip_pct}%</td></tr>`).join("")}</table>
@@ -252,7 +252,7 @@ async function crmRenderSnapshots() {
         ${svgLine(s.counts, 300, 90)}
       </div>`).join("")}
     </div>
-    <div class="muted" style="font-size:12px">${d.dates[0]} ~ ${d.dates[d.dates.length - 1]} ·
+    <div class="muted" style="font-size:15px">${d.dates[0]} ~ ${d.dates[d.dates.length - 1]} ·
       快照由「CRM客户建档」定时任务每日落盘，同日多次同步取最新值</div></div>`;
 }
 
@@ -271,13 +271,13 @@ async function crmRenderRepurchase(trend) {
         ${d.by_shop.map(s => `<tr><td>${esc(s.shop)}</td><td>${s.buyers}</td><td>${s.repeat_n}</td>
           <td><b>${s.rate}%</b></td>
           <td style="width:30%"><div style="height:8px;background:#EDF1FB;border-radius:4px">
-            <div style="height:8px;width:${Math.min(100, s.rate)}%;background:#02C39A;border-radius:4px"></div></div></td>
+            <div style="height:8px;width:${Math.min(100, s.rate)}%;background:#027A63;border-radius:4px"></div></div></td>
         </tr>`).join("") || '<tr><td colspan="5" class="muted">暂无数据</td></tr>'}</table></div>
       <div class="panel"><h3>首购 → 复购间隔分布</h3>
         <table><tr><th>间隔</th><th>客户数</th><th></th></tr>
         ${d.buckets.map(b => `<tr><td>${b.label}</td><td>${b.n}</td>
           <td style="width:40%"><div style="height:8px;background:#EDF1FB;border-radius:4px">
-            <div style="height:8px;width:${(b.n / maxB * 100).toFixed(0)}%;background:#1E2761;border-radius:4px"></div></div></td>
+            <div style="height:8px;width:${(b.n / maxB * 100).toFixed(0)}%;background:#0B5FA5;border-radius:4px"></div></div></td>
         </tr>`).join("")}</table></div>
     </div>
     <div class="grid2">
@@ -288,7 +288,7 @@ async function crmRenderRepurchase(trend) {
           '<tr><td colspan="4" class="muted">暂无数据</td></tr>'}</table></div>
       <div class="panel"><h3>近 14 天新增客户（按首单日期）</h3>
         ${svgLine(trend.counts)}
-        <div class="muted" style="font-size:12px">${trend.days[0]} ~ ${trend.days[trend.days.length - 1]}</div></div>
+        <div class="muted" style="font-size:15px">${trend.days[0]} ~ ${trend.days[trend.days.length - 1]}</div></div>
     </div>
     ${await crmRenderPredict()}
     ${await crmRenderCrossChannel()}
@@ -301,9 +301,9 @@ async function crmRenderPredict() {
   const k = d.counts;
   return `<div class="panel">
     <div class="row"><h3 style="margin:0">⏰ 回购到期预测</h3><span class="spacer"></span>
-      <span class="pill" style="background:#FDECEC;color:#E5484D">逾期 ${k.OVERDUE}</span>
-      <span class="pill" style="background:#FFF6E5;color:#B77800">窗口期 ${k.DUE}</span>
-      <span class="pill" style="background:#E0F7F1;color:#02997A">未到期 ${k.OK}</span></div>
+      <span class="pill" style="background:#FDECEC;color:#C81E2B">逾期 ${k.OVERDUE}</span>
+      <span class="pill" style="background:#FFF6E5;color:#92580A">窗口期 ${k.DUE}</span>
+      <span class="pill" style="background:#E0F7F1;color:#027A63">未到期 ${k.OK}</span></div>
     <div class="muted" style="margin:6px 0">按客户个人平均购买间隔外推下次回购时间（偏离 ±20% 为窗口期）；逾期客户是最该马上触达的名单。</div>
     <table><tr><th>买家</th><th>状态</th><th>平均间隔</th><th>预计回购</th><th>逾期</th><th>历史订单</th><th>累计消费</th><th>分层</th><th></th></tr>
     ${d.rows.map(r => `<tr>
@@ -311,7 +311,7 @@ async function crmRenderPredict() {
       <td>${r.status === "OVERDUE" ? '<span class="badge b-EXCEPTION">已逾期</span>' : '<span class="badge b-ROUTED">窗口期</span>'}</td>
       <td class="muted">${r.interval_days} 天</td>
       <td class="muted">${r.expected_str}</td>
-      <td style="color:${r.overdue_days > 0 ? "#E5484D" : "#02997A"}">${r.overdue_days > 0 ? "+" + r.overdue_days + " 天" : "未到"}</td>
+      <td style="color:${r.overdue_days > 0 ? "#C81E2B" : "#027A63"}">${r.overdue_days > 0 ? "+" + r.overdue_days + " 天" : "未到"}</td>
       <td>${r.order_count}</td>
       <td>¥${Number(r.total_amount).toFixed(2)}</td>
       <td>${crmSegPill(r.segment)}</td>
@@ -359,7 +359,7 @@ async function crmRenderDormant() {
     <table><tr><th>买家</th><th>沉睡天数</th><th>历史订单</th><th>累计消费</th><th>预估 CLV</th><th>分层</th><th>常购类目</th><th>操作</th></tr>
     ${d.rows.map(c => `<tr>
       <td><b>${esc(c.buyer)}</b></td>
-      <td style="color:#B77800">${c.days_since} 天</td>
+      <td style="color:#92580A">${c.days_since} 天</td>
       <td>${c.order_count}</td>
       <td>¥${Number(c.total_amount).toFixed(2)}</td>
       <td class="muted">¥${Number(c.clv).toFixed(0)}</td>
@@ -403,7 +403,7 @@ async function crmRenderBlacklist() {
       <td><b>${esc(o.buyer)}</b></td>
       <td>${esc(o.shop || "-")}</td>
       <td>¥${o.amount}</td>
-      <td style="color:#E5484D">${esc(o.exception_reason || "")}</td></tr>`).join("")}</table>
+      <td style="color:#C81E2B">${esc(o.exception_reason || "")}</td></tr>`).join("")}</table>
     ${(d.recent_blocked || []).length ? "" : '<div class="muted" style="padding:14px">暂无拦截记录（黑名单买家未再下单）。</div>'}
   </div>`;
 }
