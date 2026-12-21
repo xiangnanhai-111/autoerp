@@ -8,7 +8,7 @@ registerPage("ingest", "通道B·插件", "🧲", async () => {
     <div class="card"><div class="v">${d.imported}</div><div class="t">累计入库订单</div></div>
     <div class="card"><div class="v">${d.pending_shipments}</div><div class="t">待回填运单（插件弹窗可拉取）</div></div></div>`;
   const token = `<div class="panel"><h3>🔑 接入令牌（插件弹窗里粘贴）</h3>
-    <div class="row"><code style="font-size:13px">${esc(d.token)}</code>
+    <div class="row"><code style="font-size:16px">${esc(d.token)}</code>
       <button class="btn" onclick="ingest_rotate()">轮换令牌</button>
       <span class="muted">来源：${d.token_source === "env" ? "环境变量 ERP_INGEST_TOKEN" : "系统自动生成（存 settings）"}</span></div>
     <p class="muted">令牌等同数据入库权限：只给自己的浏览器插件用，泄露就轮换。</p></div>`;
