@@ -21,10 +21,26 @@ def _mig_0002_encrypt_shop_configs(conn):
                          (enc_config(r["config_json"]), r["id"]))
 
 
+def _mig_0003_content_i18n(conn):
+    """商品资料版本多语言深化：卖点/类目/属性/素材/来源/状态列（存量补列）。"""
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(workbench_product_content)")}
+    for name, ddl in (
+        ("bullets", "ALTER TABLE workbench_product_content ADD COLUMN bullets TEXT DEFAULT '[]'"),
+        ("category_id", "ALTER TABLE workbench_product_content ADD COLUMN category_id TEXT DEFAULT ''"),
+        ("attributes_json", "ALTER TABLE workbench_product_content ADD COLUMN attributes_json TEXT DEFAULT '{}'"),
+        ("images_json", "ALTER TABLE workbench_product_content ADD COLUMN images_json TEXT DEFAULT '[]'"),
+        ("source", "ALTER TABLE workbench_product_content ADD COLUMN source TEXT DEFAULT 'manual'"),
+        ("status", "ALTER TABLE workbench_product_content ADD COLUMN status TEXT DEFAULT 'DRAFT'"),
+    ):
+        if cols and name not in cols:
+            conn.execute(ddl)
+
+
 MIGRATIONS = [
     ("0001", "rbac_users 增加 must_change_pw 列（首启强制改密）",
      "ALTER TABLE rbac_users ADD COLUMN must_change_pw INTEGER DEFAULT 0"),
     ("0002", "shops.config_json 存量明文密钥加密", _mig_0002_encrypt_shop_configs),
+    ("0003", "workbench_product_content 多语言深化列", _mig_0003_content_i18n),
 ]
 
 

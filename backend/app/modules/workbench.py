@@ -40,7 +40,10 @@ CREATE TABLE IF NOT EXISTS workbench_invoice_lines(
 CREATE TABLE IF NOT EXISTS workbench_product_content(
   id INTEGER PRIMARY KEY, product_id INTEGER NOT NULL, locale TEXT NOT NULL,
   platform TEXT NOT NULL, version INTEGER NOT NULL, title TEXT NOT NULL,
-  description TEXT DEFAULT '', updated_by TEXT, created_at REAL,
+  description TEXT DEFAULT '', bullets TEXT DEFAULT '[]', category_id TEXT DEFAULT '',
+  attributes_json TEXT DEFAULT '{}', images_json TEXT DEFAULT '[]',
+  source TEXT DEFAULT 'manual', status TEXT DEFAULT 'DRAFT',
+  updated_by TEXT, created_at REAL,
   UNIQUE(product_id, locale, platform, version));
 """
 

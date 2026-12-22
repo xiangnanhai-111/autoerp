@@ -73,11 +73,11 @@ def build_listing(product_id, overrides=None):
         raise ValueError("overrides 必须为 dict")
     content_id = o.get("content_id")
     if content_id:
-        content = q("SELECT title,description FROM workbench_product_content WHERE id=? AND product_id=?",
+        content = q("SELECT * FROM workbench_product_content WHERE id=? AND product_id=?",
                     (content_id, product_id), one=True)
         if not content:
             raise ValueError("商品资料版本不存在或不属于该商品")
-        o = {"name": content["title"], "description": content["description"], **o}
+        o = {**_content_overrides(content), **o}
     listing = {
         "sku": str(o.get("sku") or p["sku"]),
         "name": str(o.get("name") or p["name"]),
@@ -96,15 +96,53 @@ def build_listing(product_id, overrides=None):
     cmap = o.get("category_map") or {}
     if isinstance(cmap, dict) and cmap:
         listing["_category_map"] = {str(k): v for k, v in cmap.items()}
+    # 多语言版本映射：content_map = {platform: 资料版本 id}，铺货按平台选语言版本
+    content_map = o.get("content_map") or {}
+    if isinstance(content_map, dict) and content_map:
+        listing["_content_map"] = {str(k): v for k, v in content_map.items()}
+        listing["_product_id"] = product_id
+    if o.get("bullets"):
+        listing["bullets"] = o["bullets"]
     return listing
 
 
+def _content_overrides(content):
+    """资料版本 → listing 覆盖字段（标题/描述/卖点/类目/属性/素材图）。"""
+    def _loads(v, default):
+        try:
+            out = json.loads(v or "")
+            return out if isinstance(out, type(default)) else default
+        except (ValueError, TypeError):
+            return default
+    out = {"name": content["title"], "description": content["description"] or ""}
+    bullets = _loads(content.get("bullets"), [])
+    if bullets:
+        out["bullets"] = bullets
+    if content.get("category_id"):
+        out["category_id"] = content["category_id"]
+    attrs = {k: v for k, v in _loads(content.get("attributes_json"), {}).items() if v}
+    if attrs:
+        out["attributes"] = attrs
+    images = _loads(content.get("images_json"), [])
+    if images:
+        out["images"] = images
+    return out
+
+
 def _platform_listing(listing, platform):
-    """按平台从 listing 派生一份平台专属副本（注入类目 ID，剔除内部字段）。"""
+    """按平台从 listing 派生一份平台专属副本（注入类目 ID 与该平台语言版本，剔除内部字段）。"""
     out = {k: v for k, v in listing.items() if not k.startswith("_")}
     cmap = listing.get("_category_map") or {}
     if platform in cmap:
         out["category_id"] = cmap[platform]
+    content_id = (listing.get("_content_map") or {}).get(platform)
+    if content_id and listing.get("_product_id"):
+        content = q("SELECT * FROM workbench_product_content WHERE id=? AND product_id=?",
+                    (content_id, listing["_product_id"]), one=True)
+        if content:
+            out.update(_content_overrides(content))
+            if platform in cmap:  # 显式类目映射优先于版本类目
+                out["category_id"] = cmap[platform]
     return out
 
 
