@@ -225,12 +225,12 @@ const NAV = [
 const NO_REFRESH = new Set(["settings"]); // 编辑类页面不自动刷新
 
 const NAV_GROUPS = [
-  ["工作台", ["dash", "workbench", "workflow", "ai", "bigscreen"]],
+  ["工作台", ["dash", "workbench", "workflow", "support", "ai", "bigscreen"]],
   ["商品与铺货", ["products", "growth", "s1688", "listing_publish", "promo"]],
   ["订单与履约", ["orders", "wms", "logistics", "aftersale"]],
   ["库存与采购", ["inventory", "purchases"]],
   ["经营与财务", ["finance", "finclose", "shopops", "profit", "fx", "reports", "crm"]],
-  ["系统管理", ["channels", "notify", "ferry", "ingest", "rbac", "saas", "settings", "ops"]],
+  ["系统管理", ["channels", "pilot", "notify", "ferry", "ingest", "rbac", "saas", "settings", "ops"]],
 ];
 const openNavGroups = new Set(["工作台"]);
 let lastNavPage = "";

@@ -6,10 +6,15 @@
 计量口径：月订单量按 orders.platform_no 去重计数（防重复同步重复计费）；
 店铺数=启用店铺，用户数=启用 rbac 用户。超额只提示不拦截业务（试点期）。
 价格为建议占位，需结合试点数据再定，不要当作正式售价宣传。
+
+第五阶段续费流程：到期前 7 天站内待办+告警提醒、续费账单生成、登记支付
+续期恢复；到期后非管理员只读（写操作拦截，可导出数据、可提工单、可续费），
+平台管理员豁免并可手动延期，避免把自己锁死。无真实支付渠道，登记支付
+为线下收款记录。
 """
 import json
 
-from flask import Blueprint, jsonify, request, session
+from flask import Blueprint, Response, jsonify, request, session
 
 from ..db import log_event, now, q, x
 
@@ -79,8 +84,10 @@ def overview():
     plan = q("SELECT * FROM saas_plans WHERE code=?", (sub["plan_code"],), one=True) if sub else None
     usage = _usage()
     expired = bool(sub and sub["end_at"] and sub["end_at"] < now())
+    days_left = round((sub["end_at"] - now()) / 86400, 1) if sub and sub["end_at"] else None
     return jsonify(workspace=ws, subscription=sub, plan=plan, usage=usage, expired=expired,
-                   days_left=round((sub["end_at"] - now()) / 86400, 1) if sub and sub["end_at"] else None,
+                   readonly=expired, renewal_due=bool(days_left is not None and days_left <= 7),
+                   days_left=days_left,
                    plans=q("SELECT * FROM saas_plans ORDER BY price_month"),
                    bills=q("SELECT * FROM saas_bills ORDER BY id DESC LIMIT 20"))
 
@@ -132,16 +139,153 @@ def bill_pay(bid):
 
 @bp.post("/expire_check")
 def expire_check():
-    """到期处理：过期订阅置 EXPIRED 并提醒（只读/导出规则试点期不强制拦截）。"""
+    """到期处理：过期订阅置 EXPIRED 并提醒（到期只读由 _readonly_guard 执行）。"""
     ws = _ensure()
     sub = _sub(ws["id"])
     if sub and sub["end_at"] and sub["end_at"] < now() and sub["status"] != "EXPIRED":
         x("UPDATE saas_subscription SET status='EXPIRED' WHERE id=?", (sub["id"],))
         x("UPDATE saas_workspace SET status='EXPIRED' WHERE id=?", (ws["id"],))
         x("INSERT INTO alerts(ts,level,atype,title,detail) VALUES(?,?,?,?,?)",
-          (now(), "HIGH", "saas_expired", "订阅已到期", "请续费恢复服务（试点期不拦截业务）"))
+          (now(), "HIGH", "saas_expired", "订阅已到期", "非管理员进入只读模式，可导出数据，续费后恢复"))
         return jsonify(ok=True, expired=True)
     return jsonify(ok=True, expired=False)
+
+
+# ---------------- 第五阶段：续费 / 到期只读 / 导出 / 管理员延期 ----------------
+RENEW_REMIND_DAYS = 7
+# 到期只读时仍放行的写路径：续费链路 + 工单 + 登录登出
+_READONLY_ALLOW = ("/api/login", "/api/logout", "/api/rbac/login", "/api/rbac/logout",
+                   "/api/saas/renew", "/api/saas/subscribe", "/api/saas/extend",
+                   "/api/support/tickets")
+
+
+def _is_admin(sess):
+    return sess.get("user") == "admin" or sess.get("role") == "admin"
+
+
+def is_expired():
+    try:
+        ws = q("SELECT id FROM saas_workspace ORDER BY id LIMIT 1", one=True)
+        if not ws:
+            return False
+        sub = _sub(ws["id"])
+        return bool(sub and sub["end_at"] and sub["end_at"] < now())
+    except Exception:
+        return False
+
+
+def _readonly_guard(req, sess):
+    """到期只读：非管理员写操作拦截；读/导出/续费/工单放行，管理员豁免。"""
+    if req.method in ("GET", "HEAD", "OPTIONS") or not req.path.startswith("/api/"):
+        return None
+    if _is_admin(sess) or req.path.startswith(_READONLY_ALLOW) \
+            or "/bills/" in req.path and req.path.endswith("/pay"):
+        return None
+    if is_expired():
+        return jsonify(ok=False, expired=True,
+                       msg="订阅已到期，当前为只读模式：可查看和导出数据，续费后恢复全部功能"), 403
+    return None
+
+
+HOOKS = {"before_request": _readonly_guard}
+
+
+def check_renewals():
+    """到期前提醒 + 到期处理（定时任务，待办幂等不重复刷）。"""
+    from . import workflow
+    ws = _ensure()
+    sub = _sub(ws["id"])
+    if not sub or not sub["end_at"]:
+        return {"reminded": 0, "expired": False}
+    days_left = (sub["end_at"] - now()) / 86400
+    reminded = 0
+    if 0 < days_left <= RENEW_REMIND_DAYS:
+        before = q("SELECT id FROM wf_todos WHERE source='saas_renewal' AND source_id=? AND status='OPEN'",
+                   (sub["id"],), one=True)
+        workflow.create_todo(f"订阅 {days_left:.0f} 天后到期，请续费",
+                             "在「客户与套餐」生成续费账单，登记支付后自动续期",
+                             kind="saas", source="saas_renewal", source_id=sub["id"],
+                             role="admin", priority="high",
+                             due_hours=max(1, int(days_left * 24)))
+        if not before:
+            x("INSERT INTO alerts(ts,level,atype,title,detail) VALUES(?,?,?,?,?)",
+              (now(), "HIGH", "saas_renewal", "订阅即将到期",
+               f"剩余 {days_left:.1f} 天，请提前续费"))
+            reminded = 1
+    expired = days_left <= 0
+    if expired and sub["status"] != "EXPIRED":
+        x("UPDATE saas_subscription SET status='EXPIRED' WHERE id=?", (sub["id"],))
+        x("UPDATE saas_workspace SET status='EXPIRED' WHERE id=?", (ws["id"],))
+        x("INSERT INTO alerts(ts,level,atype,title,detail) VALUES(?,?,?,?,?)",
+          (now(), "HIGH", "saas_expired", "订阅已到期",
+           "非管理员进入只读模式，可导出数据，续费后恢复"))
+        workflow.create_todo("订阅已到期，请续费恢复",
+                             "到期只读中：可导出数据，续费登记支付后自动恢复",
+                             kind="saas", source="saas_expired", source_id=sub["id"],
+                             role="admin", priority="high", due_hours=24)
+    return {"reminded": reminded, "expired": expired, "days_left": round(days_left, 1)}
+
+
+JOBS = [("saas_renewal_check", 3600, check_renewals)]
+
+
+@bp.post("/renew")
+def renew():
+    """续费：按当前套餐（或指定套餐）生成续费账单，登记支付后续期恢复。"""
+    ws = _ensure()
+    sub = _sub(ws["id"])
+    d = request.get_json(silent=True) or {}
+    plan_code = d.get("plan_code") or (sub["plan_code"] if sub else "growth")
+    plan = q("SELECT * FROM saas_plans WHERE code=?", (plan_code,), one=True)
+    if not plan:
+        return jsonify(ok=False, msg="套餐不存在"), 400
+    months = max(1, int(d.get("months") or 1))
+    import time
+    bid = x("""INSERT INTO saas_bills(workspace_id,plan_code,amount,period,created_at)
+               VALUES(?,?,?,?,?)""",
+            (ws["id"], plan_code, plan["price_month"] * months,
+             time.strftime("%Y-%m", time.localtime()), now()))
+    log_event("saas", f"续费账单 #{bid} 已生成：{plan_code} {months} 个月")
+    return jsonify(ok=True, bill_id=bid, amount=plan["price_month"] * months, months=months)
+
+
+@bp.post("/extend")
+def extend():
+    """平台管理员手动延期（试点期线下收款/赠送天数），管理员专属。"""
+    if not _is_admin(session):
+        return jsonify(ok=False, msg="仅平台管理员可手动延期"), 403
+    ws = _ensure()
+    sub = _sub(ws["id"])
+    d = request.get_json(silent=True) or {}
+    days = max(1, int(d.get("days") or 30))
+    base = max(now(), sub["end_at"] or now()) if sub else now()
+    plan_code = sub["plan_code"] if sub else "growth"
+    x("""INSERT INTO saas_subscription(workspace_id,plan_code,status,start_at,end_at,created_at)
+         VALUES(?,?,'ACTIVE',?,?,?)""",
+      (ws["id"], plan_code, now(), base + days * 86400, now()))
+    x("UPDATE saas_workspace SET status='ACTIVE' WHERE id=?", (ws["id"],))
+    log_event("saas", f"管理员手动延期 {days} 天")
+    return jsonify(ok=True, days=days)
+
+
+@bp.get("/export.csv")
+def export_csv():
+    """数据导出（到期只读期也可用）：店铺/商品/订单汇总 CSV。"""
+    lines = ["类型,编号,名称,状态,金额,时间"]
+    for s in q("SELECT * FROM shops ORDER BY id"):
+        lines.append(f"店铺,{s['code']},{s['name']},{'启用' if s['enabled'] else '停用'},,")
+    for p in q("SELECT * FROM products ORDER BY id LIMIT 500"):
+        lines.append(f"商品,{p['sku']},{p['name']},,{p['price']},")
+    for o in q("SELECT * FROM orders ORDER BY id DESC LIMIT 1000"):
+        lines.append(f"订单,{o['platform_no']},,{o['status']},{o['amount']},{o['created_at']}")
+    return Response("\n".join(lines), mimetype="text/csv",
+                    headers={"Content-Disposition": "attachment; filename=yuehang-export.csv"})
+
+
+@bp.post("/renewal_check")
+def renewal_check():
+    return jsonify(ok=True, **check_renewals())
+
 
 
 def seed_demo():

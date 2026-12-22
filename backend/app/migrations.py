@@ -36,11 +36,31 @@ def _mig_0003_content_i18n(conn):
             conn.execute(ddl)
 
 
+_CORE_TABLES = ("shops", "warehouses", "products", "suppliers",
+                "orders", "purchase_orders", "bills")
+
+
+def _mig_0004_workspace_id(conn):
+    """多租户最小步：核心表加 workspace_id 并默认填充 1（存量数据归演示企业）。
+
+    只加列+索引，不改唯一约束、不改查询：sku/platform_no/code 仍全局唯一，
+    真隔离前必须先改复合唯一键并全量注入查询过滤（见 docs/MULTI_TENANT.md）。
+    """
+    for tbl in _CORE_TABLES:
+        cols = {r["name"] for r in conn.execute(f"PRAGMA table_info({tbl})")}
+        if cols and "workspace_id" not in cols:
+            conn.execute(f"ALTER TABLE {tbl} ADD COLUMN workspace_id INTEGER DEFAULT 1")
+        if cols:
+            conn.execute(f"UPDATE {tbl} SET workspace_id=1 WHERE workspace_id IS NULL")
+            conn.execute(f"CREATE INDEX IF NOT EXISTS idx_{tbl}_ws ON {tbl}(workspace_id)")
+
+
 MIGRATIONS = [
     ("0001", "rbac_users 增加 must_change_pw 列（首启强制改密）",
      "ALTER TABLE rbac_users ADD COLUMN must_change_pw INTEGER DEFAULT 0"),
     ("0002", "shops.config_json 存量明文密钥加密", _mig_0002_encrypt_shop_configs),
     ("0003", "workbench_product_content 多语言深化列", _mig_0003_content_i18n),
+    ("0004", "核心表 workspace_id 多租户预留列", _mig_0004_workspace_id),
 ]
 
 

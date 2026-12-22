@@ -6,7 +6,13 @@ registerPage("saas", "客户与套餐", "🏢", async () => {
     <div class="t">${label}${max && used > max ? ' <span class="badge b-HIGH">超额</span>' : ""}</div></div>`;
   return `<div class="topbar"><div><h1>客户与套餐</h1>
       <div class="sub">${esc(d.workspace.name)} · ${d.subscription?.status === "TRIAL" ? "试用中" : esc(d.workspace.status)}${d.days_left != null ? ` · 剩余 ${d.days_left} 天` : ""}</div></div>
-      <div class="row"><button class="btn ghost" onclick="saas_rename()">企业资料</button></div></div>
+      <div class="row">
+        <button class="btn" onclick="saas_renew()">续费</button>
+        <button class="btn ghost" onclick="saas_extend()">管理员延期</button>
+        <a class="btn ghost" href="/api/saas/export.csv">导出数据</a>
+        <button class="btn ghost" onclick="saas_rename()">企业资料</button></div></div>
+    ${d.expired ? '<div class="panel"><span class="badge b-HIGH">已到期 · 只读模式</span> 可查看和导出数据，续费登记支付后恢复全部功能。</div>'
+      : d.renewal_due ? `<div class="panel"><span class="badge b-PENDING">即将到期</span> 剩余 ${d.days_left} 天，请提前续费。</div>` : ""}
     <div class="cards">
       <div class="card"><div class="v">${esc(p.name || "-")}</div><div class="t">当前套餐</div></div>
       ${meter("本月订单量", u.orders_month, p.max_orders_month)}
@@ -41,4 +47,15 @@ window.saas_pay = async (id) => {
   const months = prompt("对应月数：", "1") || "1";
   await api(`/saas/bills/${id}/pay`, { method: "POST", body: { months: Number(months) } });
   toast("订阅已生效"); route();
+};
+
+window.saas_renew = async () => {
+  const months = prompt("续费月数：", "1"); if (!months) return;
+  const r = await api("/saas/renew", { method: "POST", body: { months: Number(months) } });
+  toast(r.ok ? `续费账单 #${r.bill_id} 已生成，登记支付后自动续期` : r.msg, !r.ok); route();
+};
+window.saas_extend = async () => {
+  const days = prompt("管理员手动延期天数（线下收款/赠送）：", "30"); if (!days) return;
+  const r = await api("/saas/extend", { method: "POST", body: { days: Number(days) } });
+  toast(r.ok ? `已延期 ${r.days} 天` : r.msg, !r.ok); route();
 };

@@ -8,12 +8,15 @@ _lock = threading.Lock()
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS shops(
   id INTEGER PRIMARY KEY, code TEXT UNIQUE, name TEXT, platform TEXT,
-  adapter TEXT, enabled INTEGER DEFAULT 1, config_json TEXT DEFAULT '{}');
+  adapter TEXT, enabled INTEGER DEFAULT 1, config_json TEXT DEFAULT '{}',
+  workspace_id INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS warehouses(
-  id INTEGER PRIMARY KEY, code TEXT UNIQUE, name TEXT, region TEXT, priority INTEGER DEFAULT 10);
+  id INTEGER PRIMARY KEY, code TEXT UNIQUE, name TEXT, region TEXT, priority INTEGER DEFAULT 10,
+  workspace_id INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS products(
   id INTEGER PRIMARY KEY, sku TEXT UNIQUE, name TEXT, category TEXT,
-  cost REAL, price REAL, weight REAL DEFAULT 0.3, safety_stock INTEGER DEFAULT 20);
+  cost REAL, price REAL, weight REAL DEFAULT 0.3, safety_stock INTEGER DEFAULT 20,
+  workspace_id INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS stocks(
   product_id INTEGER, warehouse_id INTEGER, qty INTEGER DEFAULT 0, locked INTEGER DEFAULT 0,
   PRIMARY KEY(product_id, warehouse_id));
@@ -21,24 +24,28 @@ CREATE TABLE IF NOT EXISTS stock_logs(
   id INTEGER PRIMARY KEY, ts REAL, product_id INTEGER, warehouse_id INTEGER,
   delta INTEGER, type TEXT, ref TEXT);
 CREATE TABLE IF NOT EXISTS suppliers(
-  id INTEGER PRIMARY KEY, name TEXT, lead_time_min REAL DEFAULT 3);
+  id INTEGER PRIMARY KEY, name TEXT, lead_time_min REAL DEFAULT 3,
+  workspace_id INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS orders(
   id INTEGER PRIMARY KEY, shop_id INTEGER, platform_no TEXT UNIQUE, buyer TEXT,
   receiver TEXT, address TEXT, region TEXT, amount REAL, status TEXT DEFAULT 'NEW',
   exception_reason TEXT, warehouse_id INTEGER, waybill TEXT, auto INTEGER DEFAULT 1,
   created_at REAL, paid_at REAL, audited_at REAL, shipped_at REAL, delivered_at REAL,
-  cancel_reason TEXT, cost REAL DEFAULT 0, fee REAL DEFAULT 0, profit REAL);
+  cancel_reason TEXT, cost REAL DEFAULT 0, fee REAL DEFAULT 0, profit REAL,
+  workspace_id INTEGER DEFAULT 1);
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
 CREATE TABLE IF NOT EXISTS order_items(
   id INTEGER PRIMARY KEY, order_id INTEGER, product_id INTEGER, qty INTEGER, price REAL);
 CREATE TABLE IF NOT EXISTS purchase_orders(
   id INTEGER PRIMARY KEY, supplier_id INTEGER, status TEXT DEFAULT 'SUGGESTED',
-  auto INTEGER DEFAULT 1, created_at REAL, expected_at REAL, received_at REAL, total_cost REAL DEFAULT 0);
+  auto INTEGER DEFAULT 1, created_at REAL, expected_at REAL, received_at REAL, total_cost REAL DEFAULT 0,
+  workspace_id INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS purchase_items(
   id INTEGER PRIMARY KEY, po_id INTEGER, product_id INTEGER, qty INTEGER, cost REAL);
 CREATE TABLE IF NOT EXISTS bills(
   id INTEGER PRIMARY KEY, shop_id INTEGER, period TEXT, income REAL, commission REAL,
-  ad_fee REAL, other_fee REAL, created_at REAL, status TEXT DEFAULT 'PULLED');
+  ad_fee REAL, other_fee REAL, created_at REAL, status TEXT DEFAULT 'PULLED',
+  workspace_id INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS bill_lines(
   id INTEGER PRIMARY KEY, bill_id INTEGER, platform_no TEXT, amount REAL, commission REAL, fee REAL);
 CREATE TABLE IF NOT EXISTS recons(
@@ -184,6 +191,15 @@ def get_setting(key, default=None):
 def set_setting(key, value):
     x("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
       (key, json.dumps(value)))
+
+
+def current_workspace_id():
+    """当前企业工作空间 id（多租户预留，见 docs/MULTI_TENANT.md）。
+
+    单实例试点期恒为 1；真多租户时改为从会话/租户上下文读取，
+    并在查询层统一注入 workspace_id 过滤，业务代码逐步迁移。
+    """
+    return 1
 
 
 def log_event(kind, message):
