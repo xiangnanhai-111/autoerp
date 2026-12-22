@@ -81,6 +81,15 @@ def main():
                 page.get_by_role("button", name="预览转换").click()
                 page.locator("#ali-preview b").wait_for(state="visible")
                 print("FORM PASS 1688 mock preview", flush=True)
+                open_nav("workbench")
+                for label in ("关联单据", "采购匹配", "采购计划", "商品资料"):
+                    page.get_by_role("button", name=label, exact=True).click()
+                    page.wait_for_function("label => document.querySelector('#main .tabs button.on')?.textContent.trim() === label", arg=label)
+                page.locator("#wb-product-select").select_option(index=1)
+                page.locator("#wb-title").fill("Browser test title")
+                page.get_by_role("button", name="保存新版本").click()
+                page.get_by_text("Browser test title", exact=True).wait_for(state="visible")
+                print("FORM PASS workbench tabs and product content version", flush=True)
                 browser.close()
         finally:
             server.shutdown()

@@ -71,6 +71,13 @@ def build_listing(product_id, overrides=None):
     o = overrides or {}
     if not isinstance(o, dict):
         raise ValueError("overrides 必须为 dict")
+    content_id = o.get("content_id")
+    if content_id:
+        content = q("SELECT title,description FROM workbench_product_content WHERE id=? AND product_id=?",
+                    (content_id, product_id), one=True)
+        if not content:
+            raise ValueError("商品资料版本不存在或不属于该商品")
+        o = {"name": content["title"], "description": content["description"], **o}
     listing = {
         "sku": str(o.get("sku") or p["sku"]),
         "name": str(o.get("name") or p["name"]),

@@ -84,25 +84,27 @@ window.pub_from1688 = async () => {
   route();
 };
 
-window.pub_newBatch = async () => {
-  const pid = prompt("要铺货的本地商品 ID（商品中心可查）");
-  if (!pid) return;
-  const shop_ids = pubShopIds(prompt("目标店铺 ID，多个用逗号分隔（渠道接入页可查）"));
-  if (!shop_ids.length) return alert("店铺 ID 无效");
-  const imgRaw = prompt("图片 URL（多个用逗号分隔，须平台可公网访问）");
-  if (!imgRaw) return alert("缺少图片：铺货必须提供平台可访问的图片 URL");
-  const listing = { images: imgRaw.split(/[,，\s]+/).filter(Boolean) };
-  const category = prompt("统一类目 ID（各平台不同则留空，随后填 category_map）", "");
-  if (category) listing.category_id = Number(category);
-  else {
-    const cm = prompt('各平台类目 ID（JSON，如 {"ozon":"17028922","tiktok":"600001"}）', "{}");
-    if (cm) { try { listing.category_map = JSON.parse(cm); } catch (e) { return alert("类目 JSON 格式错误"); } }
-  }
-  const r = await api("/publish/batch", { method: "POST", body: { product_id: Number(pid), shop_ids, listing } });
-  if (r.ok === false) return alert(r.msg);
-  if (r.missing_category && r.missing_category.length)
-    alert("警告：以下平台缺少类目 ID，可能发布失败：" + r.missing_category.join(", "));
-  route();
+window.pub_newBatch = () => { $("#pub-local-form").hidden = !$("#pub-local-form").hidden; };
+window.pub_loadContent = async () => {
+  const id = Number($("#pub-product").value);
+  if (!id) return toast("请填写商品 ID", true);
+  const r = await api(`/workbench/content/${id}`);
+  $("#pub-content").innerHTML = '<option value="">使用商品默认资料</option>' +
+    (r.rows || []).map(v => `<option value="${v.id}">${esc(v.locale)} · ${esc(v.platform)} · v${v.version}</option>`).join("");
+  if (!r.ok) toast(r.msg || "商品不存在", true);
+};
+window.pub_submitLocal = async () => {
+  const product_id = Number($("#pub-product").value), shop_ids = pubShopIds($("#pub-local-shops").value);
+  const images = $("#pub-local-images").value.split(/[,，\s]+/).filter(Boolean);
+  if (!product_id || !shop_ids.length || !images.length) return toast("请填写商品、店铺和图片", true);
+  let category_map;
+  try { category_map = JSON.parse($("#pub-local-cat").value || "{}"); }
+  catch { return toast("类目格式应为 JSON 对象", true); }
+  const content_id = Number($("#pub-content").value) || undefined;
+  if (!confirm("确认创建铺货批次并提交到所选店铺？")) return;
+  const r = await api("/publish/batch", {method:"POST", body:{product_id, shop_ids, listing:{images, category_map, content_id}}});
+  if (!r.ok) return toast(r.msg || "创建失败", true);
+  toast("铺货批次已创建"); route();
 };
 
 registerPage("listing_publish", "多平台铺货", "🚀", async () => {
@@ -151,6 +153,16 @@ registerPage("listing_publish", "多平台铺货", "🚀", async () => {
       <h2>🚀 多平台铺货</h2>
       <div><button onclick="pub_newBatch()">+ 本地商品铺货</button></div>
     </div>
+    <div class="panel" id="pub-local-form" hidden>
+      <h3>本地商品铺货</h3><div class="row">
+      <input id="pub-product" type="number" min="1" placeholder="商品 ID" onchange="$('#pub-content').innerHTML='<option value=\"\">使用商品默认资料</option>'">
+      <button class="btn ghost" onclick="pub_loadContent()">读取资料版本</button>
+      <select id="pub-content"><option value="">使用商品默认资料</option></select>
+      <input id="pub-local-shops" placeholder="目标店铺 ID，逗号分隔">
+      <input id="pub-local-images" placeholder="图片 URL，空格分隔">
+      <input id="pub-local-cat" placeholder='平台类目 JSON，如 {"ozon":"123"}'>
+      <button onclick="pub_submitLocal()">创建铺货批次</button></div>
+    </div>
     <div class="card" style="margin:8px 0">
       <div class="muted">支持平台：</div>${plat} ${aliBadge}
 
@@ -185,4 +197,4 @@ registerPage("listing_publish", "多平台铺货", "🚀", async () => {
       <th>尝试</th><th>错误</th><th>操作</th>
     </tr></thead><tbody>${taskRows || '<tr><td colspan="8" class="muted">暂无任务</td></tr>'}</tbody></table></div>
   `;
-}, { order: 24 });
+}, { order: 24, noRefresh: true });

@@ -225,7 +225,7 @@ const NAV = [
 const NO_REFRESH = new Set(["settings"]); // 编辑类页面不自动刷新
 
 const NAV_GROUPS = [
-  ["工作台", ["dash", "ai", "bigscreen"]],
+  ["工作台", ["dash", "workbench", "ai", "bigscreen"]],
   ["商品与铺货", ["products", "s1688", "listing_publish", "promo"]],
   ["订单与履约", ["orders", "wms", "logistics", "aftersale"]],
   ["库存与采购", ["inventory", "purchases"]],
@@ -306,13 +306,17 @@ window.toast = (msg, isErr) => {
 
 /* ---------------- 路由 ---------------- */
 let currentPage = "";
+let routeVersion = 0;
 async function route() {
+  const version = ++routeVersion;
+  clearTimeout(timer);
   const p = (location.hash.replace("#/", "") || "dash").split("?")[0];
   renderNav();
   const fn = pages[p] || pages.dash;
   if (p !== currentPage) $("#main").innerHTML = '<div class="loading">加载中…</div>';
   try {
     let html = await fn();
+    if (version !== routeVersion) return;
     if (p === "ai" || p === "aiagent") {
       const tabs = [["ai", "经营分析"], ["aiagent", "自动化任务"]];
       html = `<div class="topbar"><div><h1>智能运营</h1><div class="sub">经营分析、补货建议与自动化任务</div></div></div>
@@ -325,6 +329,7 @@ async function route() {
       currentPage = p;
     }
   } catch (e) {
+    if (version !== routeVersion) return;
     if (e.message !== "未登录") {
       if (p !== currentPage) $("#main").innerHTML = '<div class="empty">页面加载失败，请稍后重试</div>';
       toast("加载失败，请检查网络后重试", true);
