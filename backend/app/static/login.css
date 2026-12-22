@@ -1,20 +1,20 @@
 /* 跃航 ERP 登录页：官网首页式动态背景 + 鼠标交互
    全屏 canvas 粒子航线网 + 流光色块 + 光晕跟随鼠标，左侧品牌区，右侧毛玻璃登录卡 */
-.login-wrap{position:fixed;inset:0;z-index:99;overflow-x:hidden;overflow-y:auto;background:#06233F;color:#fff}
+.login-wrap{position:fixed;inset:0;z-index:99;overflow-x:hidden;overflow-y:auto;background:#160B2E;color:#fff}
 #login-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .login-aurora{position:absolute;inset:-20%;pointer-events:none;
   background:
-    radial-gradient(38% 30% at 18% 22%,rgba(13,148,136,.55),transparent 70%),
-    radial-gradient(34% 28% at 82% 16%,rgba(37,130,220,.50),transparent 70%),
-    radial-gradient(42% 34% at 68% 88%,rgba(2,122,99,.45),transparent 70%),
-    radial-gradient(30% 24% at 12% 84%,rgba(56,150,240,.35),transparent 70%);
+    radial-gradient(38% 30% at 18% 22%,rgba(124,58,237,.60),transparent 70%),
+    radial-gradient(34% 28% at 82% 16%,rgba(219,39,119,.42),transparent 70%),
+    radial-gradient(42% 34% at 68% 88%,rgba(255,122,69,.40),transparent 70%),
+    radial-gradient(30% 24% at 12% 84%,rgba(139,92,246,.38),transparent 70%);
   filter:blur(30px);animation:aurora-drift 16s ease-in-out infinite alternate}
 @keyframes aurora-drift{from{transform:translate(-2%,-1%) scale(1)}to{transform:translate(2%,2%) scale(1.08)}}
 .login-glow{position:absolute;width:560px;height:560px;border-radius:50%;pointer-events:none;
-  background:radial-gradient(circle,rgba(94,200,255,.28),rgba(94,200,255,0) 65%);
+  background:radial-gradient(circle,rgba(255,138,101,.30),rgba(255,138,101,0) 65%);
   transform:translate(-50%,-50%);transition:opacity .4s;opacity:0}
 .login-grid{position:absolute;inset:0;pointer-events:none;opacity:.16;
-  background-image:linear-gradient(rgba(160,210,255,.5) 1px,transparent 1px),linear-gradient(90deg,rgba(160,210,255,.5) 1px,transparent 1px);
+  background-image:linear-gradient(rgba(196,181,253,.5) 1px,transparent 1px),linear-gradient(90deg,rgba(196,181,253,.5) 1px,transparent 1px);
   background-size:72px 72px;
   -webkit-mask-image:radial-gradient(ellipse 90% 80% at 50% 45%,#000 30%,transparent 78%);
           mask-image:radial-gradient(ellipse 90% 80% at 50% 45%,#000 30%,transparent 78%)}
@@ -24,48 +24,49 @@
 /* 左侧品牌区 */
 .login-brand{flex:1;min-width:0;will-change:transform}
 .login-brand .brand-row{display:flex;align-items:center;gap:16px;margin-bottom:44px;animation:rise .8s .05s both}
-.login-brand .mark{width:64px;height:64px;border-radius:18px;flex:none;
-  background:linear-gradient(135deg,#1B8FE0,#0D9488);color:#fff;font-size:36px;font-weight:800;
-  display:flex;align-items:center;justify-content:center;box-shadow:0 14px 34px rgba(13,148,136,.45)}
+.login-brand .mark-img{width:76px;height:76px;flex:none;object-fit:contain;
+  filter:drop-shadow(0 10px 26px rgba(240,81,47,.45))}
+.login-card .card-logo{width:64px;height:64px;object-fit:contain;display:block;margin-bottom:14px;
+  filter:drop-shadow(0 8px 20px rgba(240,81,47,.45))}
 .login-brand .brand-name{font-size:30px;font-weight:800;letter-spacing:3px;line-height:1.15}
-.login-brand .brand-sub{font-size:17px;color:#A9D3F2;letter-spacing:4px;margin-top:4px}
+.login-brand .brand-sub{font-size:17px;color:#CDBDF7;letter-spacing:4px;margin-top:4px}
 .login-brand h1{color:#fff;font-size:64px;font-weight:800;line-height:1.18;letter-spacing:2px;animation:rise .8s .15s both}
-.login-brand h1 .hl{background:linear-gradient(92deg,#5EC8FF,#2FE0C0);-webkit-background-clip:text;background-clip:text;color:transparent}
-.login-brand .slogan{font-size:22px;color:#CFE7FA;margin:22px 0 40px;letter-spacing:1px;animation:rise .8s .25s both}
+.login-brand h1 .hl{background:linear-gradient(92deg,#A78BFA,#FF8A65);-webkit-background-clip:text;background-clip:text;color:transparent}
+.login-brand .slogan{font-size:22px;color:#E4DBFB;margin:22px 0 40px;letter-spacing:1px;animation:rise .8s .25s both}
 .login-feats{display:flex;flex-wrap:wrap;gap:14px;animation:rise .8s .35s both}
 .login-feats .feat{display:flex;align-items:center;gap:10px;padding:13px 20px;border-radius:999px;
   background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(8px);
   font-size:18px;font-weight:700;letter-spacing:1px;transition:transform .25s,background .25s,border-color .25s;cursor:default}
-.login-feats .feat:hover{transform:translateY(-3px);background:rgba(94,200,255,.20);border-color:rgba(94,200,255,.65)}
-.login-feats .feat i{width:10px;height:10px;border-radius:50%;background:#2FE0C0;box-shadow:0 0 12px #2FE0C0;flex:none}
-.login-platforms{margin-top:44px;font-size:18px;color:#8FBEE4;letter-spacing:3px;font-weight:600;animation:rise .8s .45s both}
-.login-platforms b{color:#E6F3FF;font-weight:800}
+.login-feats .feat:hover{transform:translateY(-3px);background:rgba(255,138,101,.20);border-color:rgba(255,138,101,.65)}
+.login-feats .feat i{width:10px;height:10px;border-radius:50%;background:#FF8A65;box-shadow:0 0 12px #FF8A65;flex:none}
+.login-platforms{margin-top:44px;font-size:18px;color:#B7A6E8;letter-spacing:3px;font-weight:600;animation:rise .8s .45s both}
+.login-platforms b{color:#F3EEFF;font-weight:800}
 @keyframes rise{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
 
 /* 右侧登录卡 */
 .login-card{flex:none;width:430px;max-width:100%;padding:44px 42px 40px;border-radius:24px;
   background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.28);
   backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);
-  box-shadow:0 30px 80px rgba(2,18,38,.55);will-change:transform;animation:rise .8s .2s both}
+  box-shadow:0 30px 80px rgba(10,4,32,.60);will-change:transform;animation:rise .8s .2s both}
 .login-card h2{color:#fff;font-size:32px;font-weight:800;letter-spacing:2px}
-.login-card .card-sub{font-size:17px;color:#B9DCF6;margin:8px 0 28px;letter-spacing:1px}
+.login-card .card-sub{font-size:17px;color:#D8CCF5;margin:8px 0 28px;letter-spacing:1px}
 .login-card .err{min-height:26px;color:#FFB3BA;font-size:16px;font-weight:600;margin-bottom:8px}
 .login-card .field{position:relative;margin-bottom:16px}
 .login-card input{width:100%;padding:16px 52px 16px 18px;font-size:18px;color:#fff;border-radius:14px;
-  background:rgba(6,35,63,.45);border:1.5px solid rgba(255,255,255,.30);outline:none;
+  background:rgba(22,11,46,.45);border:1.5px solid rgba(255,255,255,.30);outline:none;
   transition:border-color .25s,box-shadow .25s,background .25s}
-.login-card input::placeholder{color:#9CC4E6}
-.login-card input:focus{border-color:#5EC8FF;background:rgba(6,35,63,.65);
-  box-shadow:0 0 0 4px rgba(94,200,255,.25),0 0 26px rgba(94,200,255,.35)}
+.login-card input::placeholder{color:#BFA9EE}
+.login-card input:focus{border-color:#FF8A65;background:rgba(22,11,46,.65);
+  box-shadow:0 0 0 4px rgba(255,138,101,.25),0 0 26px rgba(255,138,101,.35)}
 .login-card .eye{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:40px;height:40px;
-  border:none;background:transparent;color:#9CC4E6;cursor:pointer;display:flex;align-items:center;justify-content:center;border-radius:10px}
+  border:none;background:transparent;color:#BFA9EE;cursor:pointer;display:flex;align-items:center;justify-content:center;border-radius:10px}
 .login-card .eye:hover{color:#fff;background:rgba(255,255,255,.12)}
 .login-card .eye svg{width:24px;height:24px;flex:none}
 .login-card .btn-login{position:relative;overflow:hidden;width:100%;padding:17px;border:none;border-radius:14px;cursor:pointer;
   font-size:20px;font-weight:800;letter-spacing:6px;color:#fff;margin-top:8px;
-  background:linear-gradient(92deg,#1B8FE0,#0D9488);box-shadow:0 14px 34px rgba(13,148,136,.45);
+  background:linear-gradient(92deg,#7C3AED,#F0512F);box-shadow:0 14px 34px rgba(240,81,47,.40);
   transition:transform .2s,box-shadow .2s,filter .2s}
-.login-card .btn-login:hover{transform:translateY(-2px);filter:brightness(1.1);box-shadow:0 20px 44px rgba(13,148,136,.55)}
+.login-card .btn-login:hover{transform:translateY(-2px);filter:brightness(1.1);box-shadow:0 20px 44px rgba(240,81,47,.55)}
 .login-card .btn-login:active{transform:translateY(0) scale(.99)}
 .login-card .btn-login::after{content:"";position:absolute;top:0;left:-80%;width:55%;height:100%;
   background:linear-gradient(100deg,transparent,rgba(255,255,255,.45),transparent);transform:skewX(-20deg);transition:left .6s}
@@ -83,7 +84,7 @@
   .login-feats .feat{padding:10px 16px;font-size:16px}
   .login-platforms{display:none}
   .login-brand .brand-row{margin-bottom:18px}
-  .login-brand .mark{width:52px;height:52px;font-size:29px}
+  .login-brand .mark-img{width:60px;height:60px}
   .login-brand .brand-name{font-size:25px}
   .login-card{width:100%;max-width:430px;padding:34px 28px 30px}
 }

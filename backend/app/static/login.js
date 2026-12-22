@@ -22,7 +22,7 @@
         x: Math.random() * W, y: Math.random() * H,
         vx: (Math.random() - .5) * .45, vy: (Math.random() - .5) * .45,
         r: Math.random() * 1.9 + .8,
-        teal: Math.random() < .35
+        coral: Math.random() < .35
       });
     }
   }
@@ -48,17 +48,17 @@
         if (Math.abs(dx) > LINK || Math.abs(dy) > LINK) continue;
         d = Math.hypot(dx, dy);
         if (d < LINK) {
-          ctx.strokeStyle = "rgba(110,200,255," + (0.20 * (1 - d / LINK)).toFixed(3) + ")";
+          ctx.strokeStyle = "rgba(167,139,250," + (0.20 * (1 - d / LINK)).toFixed(3) + ")";
           ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
         }
       }
       /* 粒子与鼠标连线，像航线汇聚到光标 */
       dx = p.x - mouse.x; dy = p.y - mouse.y; d = Math.hypot(dx, dy);
       if (d < 190) {
-        ctx.strokeStyle = "rgba(47,224,192," + (0.45 * (1 - d / 190)).toFixed(3) + ")";
+        ctx.strokeStyle = "rgba(255,138,101," + (0.45 * (1 - d / 190)).toFixed(3) + ")";
         ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(mouse.x, mouse.y); ctx.stroke();
       }
-      ctx.fillStyle = p.teal ? "rgba(47,224,192,.9)" : "rgba(150,215,255,.9)";
+      ctx.fillStyle = p.coral ? "rgba(255,138,101,.95)" : "rgba(196,181,253,.9)";
       ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
     }
     raf = requestAnimationFrame(frame);

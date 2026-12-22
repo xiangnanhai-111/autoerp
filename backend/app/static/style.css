@@ -1,17 +1,17 @@
 /* 跃航 ERP 全局样式：大字号、强对比、浅色清爽
    字号底线：正文 17px / 表格 16px / 按钮 16px / 辅助文字 15px，不再出现 11-13px 小字 */
 :root{
-  --brand:#0B5FA5;
-  --brand-dark:#084A82;
-  --teal:#027A63;
-  --teal-bright:#0D9488;
+  --brand:#6D28D9;
+  --brand-dark:#4C1D95;
+  --teal:#D9480F;
+  --teal-bright:#F0512F;
   --ink:#14213D;
   --muted:#44546E;
-  --bg:#F2F6FB;
+  --bg:#F6F3FC;
   --panel:#FFFFFF;
-  --line:#D7E1EF;
+  --line:#E2D9F5;
   --line-strong:#B9C8DC;
-  --soft:#EAF2FB;
+  --soft:#F0EAFB;
   --red:#C81E2B;
   --amber:#92580A;
   --green:#1B6B3A;
@@ -21,12 +21,12 @@ html{font-size:17px}
 body{font-family:"Microsoft YaHei","PingFang SC","Noto Sans SC",sans-serif;background:var(--bg);color:var(--ink);font-size:17px;line-height:1.55}
 #app{display:flex;min-height:100vh}
 button,input,select,textarea{font-family:inherit}
-:focus-visible{outline:3px solid rgba(11,95,165,.45);outline-offset:2px}
+:focus-visible{outline:3px solid rgba(109,40,217,.45);outline-offset:2px}
 
 /* 侧边栏（浅色，不花哨） */
 .side{width:236px;flex:none;background:#fff;border-right:1px solid var(--line);padding:20px 14px 14px;position:fixed;top:0;bottom:0;left:0;display:flex;flex-direction:column}
 .logo{display:flex;align-items:center;gap:11px;padding:4px 8px 16px;border-bottom:1px solid var(--line)}
-.logo .mark{flex:none;width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,var(--brand),var(--teal-bright));color:#fff;font-size:24px;font-weight:800;display:flex;align-items:center;justify-content:center}
+.logo .mark-img{flex:none;width:48px;height:48px;object-fit:contain}
 .logo .name{font-size:23px;font-weight:800;color:var(--ink);line-height:1.2;letter-spacing:1px}
 .logo small{display:block;color:var(--muted);font-weight:400;font-size:14px;margin-top:2px;letter-spacing:0}
 .nav{margin-top:14px;flex:1;overflow-y:auto;padding-right:2px}
@@ -115,7 +115,7 @@ select{max-width:100%}
 }
 
 /* ---------- 交互与组件统一规范 ---------- */
-/* 色板：品牌蓝 #0B5FA5 / 深蓝 #084A82 / 青绿 #027A63 / 亮青 #0D9488
+/* 色板：品牌紫 #6D28D9 / 深紫 #4C1D95 / 珊瑚橙 #D9480F / 亮珊瑚 #F0512F
    成功 #1B6B3A / 警告 #92580A / 危险 #C81E2B
    背景 #F2F6FB / 卡片 #FFFFFF / 边框 #D7E1EF / 主文字 #14213D / 辅助 #44546E
    圆角：卡片面板 14 / 按钮输入 10 / 小按钮 8 / 标签页签胶囊
