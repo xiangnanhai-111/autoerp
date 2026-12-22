@@ -655,7 +655,7 @@ registerPage("reports", "报表中心", "📈", async () => {
  * ================================================================ */
 
 const REPORTS_BS_CSS = `
-.reports-bs{margin:-26px -30px;min-height:100vh;background:radial-gradient(1200px 600px at 70% -10%,#16224A 0%,#0B1026 55%);color:#E6ECFF;padding:26px 30px;font-family:"Microsoft YaHei","PingFang SC",sans-serif}
+.reports-bs{margin:-26px -30px;min-height:100vh;background:radial-gradient(1200px 600px at 70% -10%,#16224A 0%,#0B1026 55%);color:#E6ECFF;padding:26px 30px;font-family:var(--font-sans)}
 .reports-bs-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:20px;border-bottom:1px solid #1D2A4A;padding-bottom:14px}
 .reports-bs-title{font-size:24px;font-weight:800;letter-spacing:2px;color:#fff}
 .reports-bs-title small{color:#02C39A;font-weight:400;font-size:15px;letter-spacing:1px;margin-left:12px}
