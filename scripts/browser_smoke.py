@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 
 def main():
-    with tempfile.TemporaryDirectory(prefix="erp-ui-") as temp:
+    with tempfile.TemporaryDirectory(prefix="erp-ui-", ignore_cleanup_errors=True) as temp:
         os.environ["ERP_DB"] = str(pathlib.Path(temp) / "ui.db")
         os.environ["ERP_NO_SCHED"] = "1"
         os.environ["ERP_ADMIN_PASS"] = "ui-test-password"
@@ -48,9 +48,16 @@ def main():
                 page.wait_for_function("() => currentPage === 'dash'")
                 keys = page.locator("#nav a").evaluate_all(
                     "links => links.map(a => a.dataset.p)")
+
+                def open_nav(key):
+                    link = page.locator(f'#nav a[data-p="{key}"]')
+                    if not link.is_visible():
+                        link.locator("xpath=ancestor::section").locator("button").click()
+                    link.click()
+
                 for key in keys:
                     try:
-                        page.locator(f'#nav a[data-p="{key}"]').click()
+                        open_nav(key)
                         page.wait_for_function("key => currentPage === key", arg=key)
                         content = page.locator("#main").inner_text().strip()
                         if not content or "页面加载失败" in content:
@@ -58,15 +65,18 @@ def main():
                         print(f"PAGE PASS {key}", flush=True)
                     except Exception as error:
                         failures.append(f"PAGE {key}: {error}")
-                page.locator('#nav a[data-p="orders"]').click()
+                open_nav("ai")
+                page.get_by_role("button", name="自动化任务").click()
+                page.wait_for_function("() => currentPage === 'aiagent'")
+                open_nav("orders")
                 page.locator("#main .tabs button").nth(1).click()
                 page.wait_for_function("() => state.tab === 'EXCEPTION'")
-                page.locator('#nav a[data-p="products"]').click()
+                open_nav("products")
                 page.locator("#pd-kw").fill("SKU-T001")
                 page.locator('#main button').get_by_text("搜索", exact=True).click()
                 page.wait_for_function("() => state.pKw === 'SKU-T001'")
                 print("FORM PASS orders filter and product search", flush=True)
-                page.locator('#nav a[data-p="listing_publish"]').click()
+                open_nav("listing_publish")
                 page.locator("#ali-offer").fill("123456789")
                 page.get_by_role("button", name="预览转换").click()
                 page.locator("#ali-preview b").wait_for(state="visible")

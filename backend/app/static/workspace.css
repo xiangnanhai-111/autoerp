@@ -1,0 +1,63 @@
+/* 工作台组件 */
+:root {
+  --bg: #f5f6fa;
+  --panel: #fff;
+  --line: #e1e4ed;
+  --line-strong: #c8cedc;
+  --soft: #f0ebfc;
+  --muted: #596579;
+  --ink: #20283b;
+  --brand: #6544c0;
+  --brand-dark: #49318e;
+  --teal: #08796c;
+}
+.side { width: 248px; padding: 16px 12px 10px; }
+.logo { padding: 3px 7px 14px; }
+.logo .mark-img { width: 40px; height: 40px; }
+.logo .name { font-size: 21px; letter-spacing: 0; }
+.logo small { font-size: 12px; }
+.nav-search { width: 100%; margin-top: 14px; padding: 8px 10px; font-size: 14px; border-radius: 8px; }
+.nav { margin-top: 8px; padding: 0 2px 12px 0; }
+.nav-group { margin: 8px 0; }
+.nav-group-toggle { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 7px 10px; background: transparent; border: 0; color: var(--muted); font-size: 13px; font-weight: 700; border-radius: 6px; }
+.nav-group-toggle:hover { background: #f5f4f9; }
+.nav-group-toggle span { font-size: 16px; font-weight: 400; }
+.nav-group-items[hidden] { display: none; }
+.nav a { padding: 9px 12px; margin: 2px 0; font-size: 15px; border-radius: 7px; }
+.nav a.active { box-shadow: inset 3px 0 0 var(--brand); }
+.nav-empty { padding: 12px; color: var(--muted); font-size: 14px; }
+.side .foot { font-size: 12px; padding: 10px 8px 0; }
+.main { margin-left: 248px; padding: 24px clamp(16px, 2.3vw, 36px) 40px; }
+.topbar { margin-bottom: 18px; }
+h1, h2 { font-size: 25px; font-weight: 700; }
+.sub { font-size: 14px; }
+.cards, .grid4 { gap: 12px; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); }
+.card, .panel { border-radius: 10px; box-shadow: 0 1px 2px rgba(32,40,59,.035); }
+.card { padding: 15px 17px; }
+.card .v, .big { font-size: 27px; }
+.card .t { font-size: 14px; }
+.panel { padding: 16px 18px; margin-bottom: 14px; }
+.main h3 { font-size: 17px; margin: 14px 0 10px; }
+.panel h3:first-child { margin-top: 0; }
+.grid2 { gap: 14px; }
+th { background: #f5f6fa; font-size: 13px; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+td { font-size: 14px; padding: 9px 10px; vertical-align: middle; }
+.btn, button { font-size: 14px; border-radius: 7px; padding: 7px 13px; }
+.btn.sm { font-size: 13px; padding: 5px 9px; }
+input, select, textarea { font-size: 14px; padding: 8px 10px; border-radius: 7px; }
+.tabs { gap: 6px; margin-bottom: 12px; }
+.tabs button { font-size: 14px; padding: 7px 13px; border-radius: 7px; }
+.workspace-view > .topbar { display: none; }
+.workspace-tabs { border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+.muted, .pill, .badge { font-size: 13px; }
+@media (max-width: 860px) {
+  .side { width: 190px; }
+  .main { margin-left: 190px; padding: 16px 12px 30px; }
+}
+@media (max-width: 600px) {
+  #app { display: block !important; }
+  .side { position: static; width: 100%; max-height: 240px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .side .foot { display: none; }
+  .main { margin-left: 0; }
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

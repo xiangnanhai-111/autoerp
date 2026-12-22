@@ -57,21 +57,18 @@ const pages = {
   async dash() {
     const d = await api("/dashboard");
     const s = d.stats;
-    return `<div class="topbar"><div><h1>经营总览</h1><div class="sub">全链路自动运行中 · 数据每 5 秒刷新</div></div>
+    return `<div class="topbar"><div><h1>经营总览</h1><div class="sub">经营指标与待处理事项</div></div>
       <div class="row"><span class="muted">自动化引擎</span>
       <button class="btn ${d.paused ? "mint" : "ghost"}" onclick="ctl('${d.paused ? "resume" : "pause"}')">${d.paused ? "▶ 恢复自动化" : "⏸ 暂停自动化"}</button></div></div>
-      <div class="summary">🤖 ${esc(d.summary)}</div>
       <div class="cards">
         <div class="card clickable" onclick="location.hash='#/orders'"><div class="v">${s.n}</div><div class="t">累计订单</div></div>
         <div class="card"><div class="v">¥${Number(s.gmv).toFixed(0)}</div><div class="t">GMV</div></div>
-        <div class="card"><div class="v mint">${d.auto_rate}%</div><div class="t">订单自动化率</div></div>
-        <div class="card clickable" onclick="location.hash='#/orders'"><div class="v ${s.ex > 0 ? "red" : "mint"}">${s.ex || 0}</div><div class="t">例外单待处理</div></div>
-        <div class="card clickable" onclick="location.hash='#/orders'"><div class="v">${s.shipped || 0}</div><div class="t">已发货 / 签收 ${s.delivered || 0}</div></div>
         <div class="card clickable" onclick="location.hash='#/finance'"><div class="v ${d.profit < 0 ? "red" : "mint"}">¥${d.profit}</div><div class="t">已核算利润</div></div>
+        <div class="card clickable" onclick="location.hash='#/orders'"><div class="v ${s.ex > 0 ? "red" : "mint"}">${s.ex || 0}</div><div class="t">例外单待处理</div></div>
         <div class="card clickable" onclick="location.hash='#/ai'"><div class="v ${d.alerts_open ? "red" : "mint"}">${d.alerts_open}</div><div class="t">未处理告警</div></div>
       </div>
       <div class="grid2">
-        <div class="panel"><h3>近 30 分钟下单曲线</h3>${svgLine(d.series)}</div>
+        <div class="panel"><h3>近 30 分钟下单曲线</h3>${svgLine(d.series)}<div class="muted">订单自动化率 ${d.auto_rate}% · 已发货 ${s.shipped || 0} · 已签收 ${s.delivered || 0}</div></div>
         <div class="panel"><h3>系统动态</h3><div class="feed">${d.events.map(e =>
           `<div class="it"><span class="kind ${e.kind}"></span><span class="tm">${e.time}</span><span>${esc(e.message)}</span></div>`).join("")}</div></div>
       </div>`;
@@ -227,10 +224,48 @@ const NAV = [
 ];
 const NO_REFRESH = new Set(["settings"]); // 编辑类页面不自动刷新
 
+const NAV_GROUPS = [
+  ["工作台", ["dash", "ai", "bigscreen"]],
+  ["商品与铺货", ["products", "s1688", "listing_publish", "promo"]],
+  ["订单与履约", ["orders", "wms", "logistics", "aftersale"]],
+  ["库存与采购", ["inventory", "purchases"]],
+  ["经营与财务", ["finance", "profit", "fx", "reports", "crm"]],
+  ["系统管理", ["channels", "notify", "ferry", "ingest", "rbac", "settings", "ops"]],
+];
+const openNavGroups = new Set(["工作台"]);
+let lastNavPage = "";
+window.toggleNavGroup = (group) => {
+  if (openNavGroups.has(group)) openNavGroups.delete(group);
+  else openNavGroups.add(group);
+  renderNav();
+};
+
 function renderNav() {
-  const p = (location.hash.replace("#/", "") || "dash").split("?")[0];
-  $("#nav").innerHTML = NAV.sort((a, b) => a.order - b.order).map(n =>
-    `<a href="#/${n.key}" data-p="${n.key}" class="${n.key === p ? "active" : ""}">${n.icon} ${n.label}</a>`).join("");
+  const raw = (location.hash.replace("#/", "") || "dash").split("?")[0];
+  const p = raw === "aiagent" ? "ai" : raw;
+  const query = ($("#nav-search")?.value || "").trim().toLowerCase();
+  const known = new Set(NAV_GROUPS.flatMap(([, keys]) => keys));
+  const groups = NAV_GROUPS.concat([["其他模块", NAV.filter(n => !known.has(n.key) && n.key !== "aiagent").map(n => n.key)]]);
+  if (p !== lastNavPage) {
+    const group = groups.find(([, keys]) => keys.includes(p));
+    if (group) {
+      openNavGroups.clear();
+      openNavGroups.add(group[0]);
+    }
+    lastNavPage = p;
+  }
+  $("#nav").innerHTML = groups.map(([group, keys]) => {
+    const items = keys.map(key => NAV.find(n => n.key === key)).filter(Boolean)
+      .filter(n => !query || `${group} ${n.label} ${n.key}`.toLowerCase().includes(query));
+    if (!items.length) return "";
+    const open = !!query || openNavGroups.has(group);
+    return `<section class="nav-group"><button type="button" class="nav-group-toggle" aria-expanded="${open}" data-group="${group}">${group}<span>${open ? "−" : "+"}</span></button>
+      <div class="nav-group-items" ${open ? "" : "hidden"}>${items.map(n =>
+        `<a href="#/${n.key}" data-p="${n.key}" class="${n.key === p ? "active" : ""}" ${n.key === p ? 'aria-current="page"' : ""}>${esc(n.key === "ai" ? "智能运营" : n.label)}</a>`).join("")}</div></section>`;
+  }).join("") || '<div class="nav-empty">没有匹配的模块</div>';
+  $("#nav").querySelectorAll("[data-group]").forEach(button => {
+    button.onclick = () => toggleNavGroup(button.dataset.group);
+  });
 }
 
 /* 插件模块调用：registerPage('wms','仓储WMS','🏭',renderFn,{order:10,noRefresh:true}) */
@@ -277,7 +312,14 @@ async function route() {
   const fn = pages[p] || pages.dash;
   if (p !== currentPage) $("#main").innerHTML = '<div class="loading">加载中…</div>';
   try {
-    const html = await fn();
+    let html = await fn();
+    if (p === "ai" || p === "aiagent") {
+      const tabs = [["ai", "经营分析"], ["aiagent", "自动化任务"]];
+      html = `<div class="topbar"><div><h1>智能运营</h1><div class="sub">经营分析、补货建议与自动化任务</div></div></div>
+        <div class="tabs workspace-tabs">${tabs.map(([key, label]) =>
+          `<button class="${p === key ? "on" : ""}" onclick="location.hash='#/${key}'">${label}</button>`).join("")}</div>
+        <div class="workspace-view">${html}</div>`;
+    }
     if ((location.hash.replace("#/", "") || "dash").split("?")[0] === p) {
       $("#main").innerHTML = html;
       currentPage = p;

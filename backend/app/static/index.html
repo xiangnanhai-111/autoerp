@@ -6,6 +6,7 @@
 <title>跃航 ERP · 跨境铺货 · 自动运营</title>
 <link rel="icon" type="image/svg+xml" href="/static/logo.svg">
 <link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/workspace.css">
 <link rel="stylesheet" href="/static/login.css">
 </head>
 <body>
@@ -50,8 +51,9 @@
 <div id="app" style="display:none">
   <div class="side">
     <div class="logo"><img class="mark-img" src="/static/logo.svg" alt="跃航 ERP"><div><div class="name">跃航 ERP</div><small>跨境铺货 · 自动运营</small></div></div>
-    <div class="nav" id="nav"></div>
-    <div class="foot">跃航 ERP<br>让人只处理例外，其余交给系统</div>
+    <input id="nav-search" class="nav-search" type="search" placeholder="搜索业务模块" aria-label="搜索业务模块" oninput="renderNav()">
+    <nav class="nav" id="nav" aria-label="业务导航"></nav>
+    <div class="foot">跃航 ERP · 工作台</div>
   </div>
   <div class="main" id="main"></div>
 </div>
