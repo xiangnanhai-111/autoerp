@@ -37,7 +37,7 @@ async function forceChangePassword(username) {
 
 const ST = { NEW: "新单", AUDITED: "已审单", ROUTING: "分仓中", ROUTED: "已分仓", PACKING: "出库中",
   SHIPPED: "已发货", DELIVERED: "已签收",
-  EXCEPTION: "异常", CANCELLED: "已取消", SUGGESTED: "待确认", PLACED: "已下单", RECEIVED: "已入库",
+  EXCEPTION: "异常", CANCELLED: "已取消", SUGGESTED: "待确认", PLACED: "已下单", RECEIVED: "已入库", PARTIAL: "部分到货",
   MATCHED: "已匹配", DIFF: "差异", OPEN: "未处理", ACKED: "已确认", PENDING: "待处理", APPLIED: "已应用",
   HIGH: "高", MED: "中" };
 const badge = (s) => `<span class="badge b-${s}">${ST[s] || s}</span>`;
@@ -225,12 +225,12 @@ const NAV = [
 const NO_REFRESH = new Set(["settings"]); // 编辑类页面不自动刷新
 
 const NAV_GROUPS = [
-  ["工作台", ["dash", "workbench", "ai", "bigscreen"]],
+  ["工作台", ["dash", "workbench", "workflow", "ai", "bigscreen"]],
   ["商品与铺货", ["products", "s1688", "listing_publish", "promo"]],
   ["订单与履约", ["orders", "wms", "logistics", "aftersale"]],
   ["库存与采购", ["inventory", "purchases"]],
   ["经营与财务", ["finance", "profit", "fx", "reports", "crm"]],
-  ["系统管理", ["channels", "notify", "ferry", "ingest", "rbac", "settings", "ops"]],
+  ["系统管理", ["channels", "notify", "ferry", "ingest", "rbac", "saas", "settings", "ops"]],
 ];
 const openNavGroups = new Set(["工作台"]);
 let lastNavPage = "";
