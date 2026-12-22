@@ -17,7 +17,8 @@ if os.path.exists("/tmp/erp_test_profit.db"):
 from app import create_app  # noqa: E402
 from app.db import q, x, now  # noqa: E402
 
-DAY = "2026-07-20"
+from datetime import date, timedelta
+DAY = (date.today() - timedelta(days=7)).isoformat()
 
 
 class TestProfit(unittest.TestCase):
