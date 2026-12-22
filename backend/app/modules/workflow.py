@@ -215,7 +215,9 @@ def todo_history(tid):
 
 @bp.post("/sync")
 def sync_exceptions():
-    """把存量异常汇入统一待办（幂等）：待确认采购单、AI 待确认、已超期待办提醒。"""
+    """把存量异常汇入统一待办（幂等）：待确认采购单、AI 待确认、已超期待办提醒。
+    同时把 workbench 历史收货/发票登记并入 workflow 单据链（双轨统一，幂等）。"""
+    synced_docs = sync_workbench_docs()
     n = 0
     for po in q("SELECT * FROM purchase_orders WHERE status='SUGGESTED'"):
         before = q("SELECT COUNT(*) n FROM wf_todos WHERE source='po_confirm' AND source_id=? AND status='OPEN'",
@@ -233,7 +235,7 @@ def sync_exceptions():
     except Exception:
         pass  # aiagent 模块未加载时跳过
     reminded = remind_overdue()
-    return jsonify(ok=True, created=n, reminded=reminded)
+    return jsonify(ok=True, created=n, reminded=reminded, synced_docs=synced_docs)
 
 
 def remind_overdue():
@@ -347,6 +349,15 @@ def plan_suggest():
     if not sup:
         return jsonify(ok=False, msg="无供应商"), 400
     since = now() - 30 * 86400
+    # 第四阶段补强：供应商交期/MOQ 参与试算（档案在 finclose 模块，表不存在时回落默认）
+    lead_days, moq_default = 7, 1
+    try:
+        prof = q("SELECT * FROM supplier_profiles WHERE supplier_id=?", (sup["id"],), one=True)
+        if prof:
+            lead_days = prof["lead_days"] or lead_days
+            moq_default = prof["moq"] or 1
+    except Exception:
+        pass
     lines = []
     for p in q("SELECT * FROM products ORDER BY id"):
         sold = q("""SELECT COALESCE(SUM(oi.qty),0) v FROM order_items oi JOIN orders o ON o.id=oi.order_id
@@ -354,9 +365,20 @@ def plan_suggest():
                  (p["id"], since), one=True)["v"]
         avail = invsvc.available_total(p["id"])
         inbound = purchasing.inbound_qty(p["id"])
-        target = max(p["safety_stock"], sold)  # 覆盖近30天销量与安全库存取大
+        import math as _math
+        target = max(p["safety_stock"], _math.ceil(sold / 30 * (30 + lead_days)))  # 覆盖30天+交期
         need = int(target - avail - inbound)
         if need > 0:
+            moq = moq_default
+            try:
+                qt = q("""SELECT moq FROM supplier_quotes WHERE supplier_id=? AND product_id=?
+                          ORDER BY id DESC LIMIT 1""", (sup["id"], p["id"]), one=True)
+                if qt and qt["moq"]:
+                    moq = qt["moq"]
+            except Exception:
+                pass
+            if moq and moq > 1:
+                need = int(_math.ceil(need / moq) * moq)  # 按最小起订量向上取整
             lines.append((p, need, sold, avail, inbound))
     if not lines:
         return jsonify(ok=True, id=None, msg="库存充足，无需采购")
@@ -368,7 +390,8 @@ def plan_suggest():
           (pid, p["id"], need, p["cost"], sold, avail, inbound))
     create_todo(f"采购计划 #{pid} 待确认", f"{len(lines)} 个 SKU，约 ¥{total:.0f}",
                 kind="plan", source="plan", source_id=pid, role="ops")
-    return jsonify(ok=True, id=pid, total=total, lines=len(lines))
+    return jsonify(ok=True, id=pid, total=total, lines=len(lines),
+                   lead_days=lead_days, moq=moq_default)
 
 
 @bp.get("/plans")
@@ -425,59 +448,123 @@ def _po_items_with_received(po_id):
     return rows
 
 
+
+def receive_po_lines(po_id, lines, note="", do_inbound=True):
+    """分批收货（统一入口）：lines=[(product_id, qty)]。
+    do_inbound=True 时入库走 inventory.inbound；历史单据同步时 False（只补单据链，不重复入库）。
+    返回 (ok, msg, receipt_id, status)。"""
+    po = q("SELECT * FROM purchase_orders WHERE id=?", (po_id,), one=True)
+    if not po or po["status"] not in ("PLACED", "PARTIAL", "RECEIVED"):
+        return False, "采购单未下单或已收货完成", None, None
+    if po["status"] == "RECEIVED" and do_inbound:
+        return False, "采购单已收货完成", None, None
+    wh = q("SELECT * FROM warehouses ORDER BY priority LIMIT 1", one=True)
+    items = {r["product_id"]: r for r in _po_items_with_received(po_id)}
+    clean = []
+    for pid, qty in lines:
+        pid, qty = int(pid), int(qty)
+        if pid not in items or qty <= 0:
+            return False, "收货明细不合法", None, None
+        if items[pid]["received"] + qty > items[pid]["qty"]:
+            return False, f"{items[pid]['sku']} 超收：已收 {items[pid]['received']}/{items[pid]['qty']}", None, None
+        clean.append((pid, qty))
+    if not clean:
+        return False, "无收货明细", None, None
+    rid = x("INSERT INTO wf_receipts(po_id,received_by,created_at,note) VALUES(?,?,?,?)",
+            (po_id, _user(), now(), note))
+    for pid, qty in clean:
+        x("INSERT INTO wf_receipt_items(receipt_id,product_id,qty) VALUES(?,?,?)", (rid, pid, qty))
+        if do_inbound and wh:
+            invsvc.inbound(pid, wh["id"], qty, f"PO-{po_id}/RC-{rid}")
+    link("po", po_id, "receipt", rid, "received_by")
+    done = all(r["received"] + dict(clean).get(r["product_id"], 0) >= r["qty"]
+               for r in items.values())
+    status = "RECEIVED" if done else "PARTIAL"
+    if po["status"] != "RECEIVED":
+        x("UPDATE purchase_orders SET status=?, received_at=? WHERE id=?",
+          (status, now() if done else po["received_at"], po_id))
+    log_event("purchase", f"PO-{po_id} 收货登记 RC-{rid}（{'全部到货' if done else '部分到货'}）")
+    return True, "", rid, status
+
+
+def register_bill_lines(po_id, lines, bill_no=""):
+    """登记供应商账单并三单匹配（统一入口）：lines=[(product_id, qty, price)]。
+    返回 (ok, msg, bill_id, match_dict)。"""
+    po = q("SELECT * FROM purchase_orders WHERE id=?", (po_id,), one=True)
+    if not po:
+        return False, "采购单不存在", None, None
+    clean = [(int(a), int(b), float(c)) for a, b, c in lines if int(b) > 0]
+    if not clean:
+        return False, "账单明细为空", None, None
+    total = round(sum(qty * price for _, qty, price in clean), 2)
+    bid = x("""INSERT INTO wf_supplier_bills(po_id,supplier_id,bill_no,total,created_by,created_at)
+               VALUES(?,?,?,?,?,?)""",
+            (po_id, po["supplier_id"], bill_no, total, _user(), now()))
+    for pid, qty, price in clean:
+        x("INSERT INTO wf_supplier_bill_items(bill_id,product_id,qty,price) VALUES(?,?,?,?)",
+          (bid, pid, qty, price))
+    link("po", po_id, "supplier_bill", bid, "billed_by")
+    return True, "", bid, _run_match(po_id, bid)
+
+
+def sync_workbench_docs():
+    """双轨统一：把 workbench 历史收货/发票登记并入 workflow 单据链（幂等，不重复入库）。
+    历史收货只补单据（库存当年已由原流程处理）；历史发票补账单并跑三单匹配
+    （异常进财务待办、通过生成应付）。返回同步条数。"""
+    n = 0
+    try:
+        receipts = q("SELECT * FROM workbench_receipts ORDER BY id")
+        invoices = q("SELECT * FROM workbench_invoices ORDER BY id")
+    except Exception:
+        return 0  # workbench 模块未加载
+    for r in receipts:
+        marker = f"WB:{r['reference']}"
+        if q("SELECT id FROM wf_receipts WHERE po_id=? AND note=?", (r["po_id"], marker), one=True):
+            continue
+        lines = [(l["product_id"], l["qty"]) for l in q(
+            """SELECT pi.product_id, l.qty FROM workbench_receipt_lines l
+               JOIN purchase_items pi ON pi.id=l.item_id WHERE l.receipt_id=?""", (r["id"],))]
+        if not lines:
+            continue
+        ok, *_ = receive_po_lines(r["po_id"], lines, note=marker, do_inbound=False)
+        n += 1 if ok else 0
+    for inv in invoices:
+        marker = f"WB:{inv['reference']}"
+        if q("SELECT id FROM wf_supplier_bills WHERE po_id=? AND bill_no=?",
+             (inv["po_id"], marker), one=True):
+            continue
+        lines = [(l["product_id"], l["qty"], l["unit_cents"] / 100) for l in q(
+            """SELECT pi.product_id, l.qty, l.unit_cents FROM workbench_invoice_lines l
+               JOIN purchase_items pi ON pi.id=l.item_id WHERE l.invoice_id=?""", (inv["id"],))]
+        if not lines:
+            continue
+        ok, *_ = register_bill_lines(inv["po_id"], lines, bill_no=marker)
+        n += 1 if ok else 0
+    if n:
+        log_event("workflow", f"workbench 历史单据并入单据链：{n} 张")
+    return n
+
+
 @bp.post("/pos/<int:po_id>/receive")
 def po_receive(po_id):
     """分批收货登记：入库走 inventory.inbound 原流程，超收拦截。"""
     d = request.get_json(force=True) or {}
-    po = q("SELECT * FROM purchase_orders WHERE id=?", (po_id,), one=True)
-    if not po or po["status"] not in ("PLACED", "PARTIAL"):
-        return jsonify(ok=False, msg="采购单未下单或已收货完成"), 400
-    wh = q("SELECT * FROM warehouses ORDER BY priority LIMIT 1", one=True)
-    items = {r["product_id"]: r for r in _po_items_with_received(po_id)}
-    lines = []
-    for ln in d.get("items") or []:
-        pid, qty = int(ln["product_id"]), int(ln["qty"])
-        if pid not in items or qty <= 0:
-            return jsonify(ok=False, msg="收货明细不合法"), 400
-        if items[pid]["received"] + qty > items[pid]["qty"]:
-            return jsonify(ok=False, msg=f"{items[pid]['sku']} 超收：已收 {items[pid]['received']}/{items[pid]['qty']}"), 400
-        lines.append((pid, qty))
-    if not lines:
-        return jsonify(ok=False, msg="无收货明细"), 400
-    rid = x("INSERT INTO wf_receipts(po_id,received_by,created_at,note) VALUES(?,?,?,?)",
-            (po_id, _user(), now(), d.get("note", "")))
-    for pid, qty in lines:
-        x("INSERT INTO wf_receipt_items(receipt_id,product_id,qty) VALUES(?,?,?)", (rid, pid, qty))
-        invsvc.inbound(pid, wh["id"], qty, f"PO-{po_id}/RC-{rid}")
-    link("po", po_id, "receipt", rid, "received_by")
-    done = all(r["received"] + dict(lines).get(r["product_id"], 0) >= r["qty"]
-               for r in items.values())
-    x("UPDATE purchase_orders SET status=?, received_at=? WHERE id=?",
-      ("RECEIVED" if done else "PARTIAL", now() if done else po["received_at"], po_id))
-    log_event("purchase", f"PO-{po_id} 收货登记 RC-{rid}（{'全部到货' if done else '部分到货'}）")
-    return jsonify(ok=True, receipt_id=rid, status="RECEIVED" if done else "PARTIAL")
+    lines = [(ln["product_id"], ln["qty"]) for ln in (d.get("items") or [])]
+    ok, msg, rid, status = receive_po_lines(po_id, lines, note=d.get("note", ""))
+    if not ok:
+        return jsonify(ok=False, msg=msg), 400
+    return jsonify(ok=True, receipt_id=rid, status=status)
 
 
 @bp.post("/pos/<int:po_id>/supplier_bill")
 def supplier_bill(po_id):
     """登记供应商账单并立即三单匹配：采购单 vs 收货单 vs 账单。"""
     d = request.get_json(force=True) or {}
-    po = q("SELECT * FROM purchase_orders WHERE id=?", (po_id,), one=True)
-    if not po:
-        return jsonify(ok=False, msg="采购单不存在"), 404
-    lines = [(int(l["product_id"]), int(l["qty"]), float(l["price"]))
-             for l in (d.get("items") or []) if int(l["qty"]) > 0]
-    if not lines:
-        return jsonify(ok=False, msg="账单明细为空"), 400
-    total = round(sum(qty * price for _, qty, price in lines), 2)
-    bid = x("""INSERT INTO wf_supplier_bills(po_id,supplier_id,bill_no,total,created_by,created_at)
-               VALUES(?,?,?,?,?,?)""",
-            (po_id, po["supplier_id"], d.get("bill_no", ""), total, _user(), now()))
-    for pid, qty, price in lines:
-        x("INSERT INTO wf_supplier_bill_items(bill_id,product_id,qty,price) VALUES(?,?,?,?)",
-          (bid, pid, qty, price))
-    link("po", po_id, "supplier_bill", bid, "billed_by")
-    return jsonify(ok=True, bill_id=bid, match=_run_match(po_id, bid))
+    lines = [(l["product_id"], l["qty"], l["price"]) for l in (d.get("items") or [])]
+    ok, msg, bid, match = register_bill_lines(po_id, lines, bill_no=d.get("bill_no", ""))
+    if not ok:
+        return jsonify(ok=False, msg=msg), 400
+    return jsonify(ok=True, bill_id=bid, match=match)
 
 
 def _run_match(po_id, bill_id):

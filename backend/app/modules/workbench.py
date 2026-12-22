@@ -1,4 +1,9 @@
-"""统一待办、关联单据和采购匹配工作台。"""
+"""统一待办、关联单据和采购匹配工作台。
+
+双轨统一（SaaS 第三阶段）：收货/发票登记不再写独立登记表作为主数据，
+统一走 workflow 单据链（收货真入库、发票跑三单匹配→应付/财务待办）；
+workbench_receipts/invoices 仅作历史镜像保留（编号防重、旧数据不丢），
+历史登记由 workflow.sync_workbench_docs() 幂等并入单据链。"""
 import json
 import math
 from collections import defaultdict
@@ -169,15 +174,22 @@ def parse_lines(data, invoice=False):
 
 @bp.get("/matching/<int:po_id>")
 def matching(po_id):
+    from . import workflow as wf
+    wf.sync_workbench_docs()  # 历史登记先并入单据链，再汇总（幂等）
     po = q("SELECT id,supplier_id,status,total_cost FROM purchase_orders WHERE id=?", (po_id,), one=True)
     if not po:
         return jsonify(ok=False, msg="采购单不存在"), 404
     items = q("SELECT i.id item_id,p.sku,i.qty,i.cost FROM purchase_items i JOIN products p ON p.id=i.product_id WHERE i.po_id=?", (po_id,))
-    received = {r["item_id"]: r["qty"] for r in q("""SELECT l.item_id,SUM(l.qty) qty FROM workbench_receipt_lines l
-        JOIN workbench_receipts h ON h.id=l.receipt_id WHERE h.po_id=? GROUP BY l.item_id""", (po_id,))}
-    invoiced = {r["item_id"]: r for r in q("""SELECT l.item_id,SUM(l.qty) qty,SUM(l.qty*l.unit_cents) amount,
-        MIN(l.unit_cents) min_price,MAX(l.unit_cents) max_price
-        FROM workbench_invoice_lines l JOIN workbench_invoices h ON h.id=l.invoice_id WHERE h.po_id=? GROUP BY l.item_id""", (po_id,))}
+    # 收货/开票汇总以 workflow 单据链为准（含已并入的历史登记），不再双轨计数
+    received = {r["item_id"]: r["qty"] for r in q("""SELECT pi.id item_id,SUM(ri.qty) qty
+        FROM wf_receipt_items ri JOIN wf_receipts rc ON rc.id=ri.receipt_id
+        JOIN purchase_items pi ON pi.po_id=rc.po_id AND pi.product_id=ri.product_id
+        WHERE rc.po_id=? GROUP BY pi.id""", (po_id,))}
+    invoiced = {r["item_id"]: r for r in q("""SELECT pi.id item_id,SUM(bi.qty) qty,
+        SUM(bi.qty*bi.price*100) amount, MIN(bi.price*100) min_price, MAX(bi.price*100) max_price
+        FROM wf_supplier_bill_items bi JOIN wf_supplier_bills b ON b.id=bi.bill_id
+        JOIN purchase_items pi ON pi.po_id=b.po_id AND pi.product_id=bi.product_id
+        WHERE b.po_id=? GROUP BY pi.id""", (po_id,))}
     for item in items:
         i = item["item_id"]
         inv = invoiced.get(i, {})
@@ -189,40 +201,76 @@ def matching(po_id):
     status = "DIFFERENCE" if any(i["difference"] for i in items) else (
         "MATCHED" if items and all(i["invoiced"] == i["received"] == i["qty"] for i in items) else "PENDING")
     return jsonify(ok=True, po=po, items=items, status=status,
-                   receipts=q("SELECT id,reference,created_at FROM workbench_receipts WHERE po_id=? ORDER BY id", (po_id,)),
-                   invoices=q("SELECT id,reference,created_at FROM workbench_invoices WHERE po_id=? ORDER BY id", (po_id,)))
+                   receipts=q("""SELECT id, COALESCE(NULLIF(note,''),'RC-'||id) reference, created_at
+                                 FROM wf_receipts WHERE po_id=? ORDER BY id""", (po_id,)),
+                   invoices=q("""SELECT id, COALESCE(NULLIF(bill_no,''),'账单#'||id) reference, created_at
+                                 FROM wf_supplier_bills WHERE po_id=? ORDER BY id""", (po_id,)),
+                   unified=True)
 
 
 @bp.post("/matching/<int:po_id>/<kind>")
 def record_match(po_id, kind):
+    """登记收货/发票：统一走 workflow 单据链（收货真入库、发票三单匹配），
+    workbench 表只留镜像防编号重复。旧入口保留，行为与待办审批页一致。"""
     if kind not in ("receipts", "invoices"):
         return jsonify(ok=False, msg="未知单据类型"), 400
+    from . import workflow as wf
     data = request.get_json(silent=True) or {}
     try:
         ref = str(data.get("reference", "")).strip()
         if not ref or len(ref) > 100:
             raise ValueError("请填写有效的单据编号")
         lines = parse_lines(data, kind == "invoices")
-        with db() as c:
-            c.execute("BEGIN IMMEDIATE")
-            po = c.execute("SELECT * FROM purchase_orders WHERE id=?", (po_id,)).fetchone()
-            if not po or po["status"] not in ("PLACED", "RECEIVED"):
-                raise ValueError("仅已下达或已收货的采购单可登记匹配资料")
-            valid = {r[0] for r in c.execute("SELECT id FROM purchase_items WHERE po_id=?", (po_id,))}
-            if any(line[0] not in valid for line in lines):
-                raise ValueError("明细不属于该采购单")
-            if kind == "receipts":
-                cur = c.execute("INSERT INTO workbench_receipts(po_id,reference,created_at,operator) VALUES(?,?,?,?)", (po_id, ref, now(), actor()))
-                c.executemany("INSERT INTO workbench_receipt_lines VALUES(?,?,?)", [(cur.lastrowid, *l) for l in lines])
-            else:
-                cur = c.execute("INSERT INTO workbench_invoices(po_id,supplier_id,reference,created_at,operator) VALUES(?,?,?,?,?)", (po_id, po["supplier_id"], ref, now(), actor()))
-                c.executemany("INSERT INTO workbench_invoice_lines VALUES(?,?,?,?)", [(cur.lastrowid, *l) for l in lines])
+        po = q("SELECT * FROM purchase_orders WHERE id=?", (po_id,), one=True)
+        if not po or po["status"] not in ("PLACED", "PARTIAL", "RECEIVED"):
+            raise ValueError("仅已下达或已收货的采购单可登记匹配资料")
+        item_map = {r["id"]: r["product_id"] for r in
+                    q("SELECT id,product_id FROM purchase_items WHERE po_id=?", (po_id,))}
+        if any(line[0] not in item_map for line in lines):
+            raise ValueError("明细不属于该采购单")
+        # 编号防重（镜像表唯一约束 + 单据链标记双查）
+        if kind == "receipts":
+            dup = q("SELECT id FROM workbench_receipts WHERE po_id=? AND reference=?",
+                    (po_id, ref), one=True) or q(
+                "SELECT id FROM wf_receipts WHERE po_id=? AND note=?", (po_id, f"WB:{ref}"), one=True)
+        else:
+            dup = q("SELECT id FROM workbench_invoices WHERE supplier_id=? AND reference=?",
+                    (po["supplier_id"], ref), one=True) or q(
+                "SELECT id FROM wf_supplier_bills WHERE po_id=? AND bill_no=?",
+                (po_id, f"WB:{ref}"), one=True)
+        if dup:
+            return jsonify(ok=False, msg="单据编号已存在"), 409
+        if kind == "receipts":
+            # 已收货完成的单只补单据不重复入库；未收完的真收货入库
+            ok, msg, rid, status = wf.receive_po_lines(
+                po_id, [(item_map[i], qty) for i, qty in lines],
+                note=f"WB:{ref}", do_inbound=po["status"] != "RECEIVED")
+            if not ok:
+                raise ValueError(msg)
+            with db() as c:
+                cur = c.execute("INSERT INTO workbench_receipts(po_id,reference,created_at,operator) VALUES(?,?,?,?)",
+                                (po_id, ref, now(), actor()))
+                c.executemany("INSERT INTO workbench_receipt_lines VALUES(?,?,?)",
+                              [(cur.lastrowid, i, qty) for i, qty in lines])
+            result = {"receipt_id": rid, "status": status}
+        else:
+            ok, msg, bid, match = wf.register_bill_lines(
+                po_id, [(item_map[i], qty, unit_cents / 100) for i, qty, unit_cents in lines],
+                bill_no=f"WB:{ref}")
+            if not ok:
+                raise ValueError(msg)
+            with db() as c:
+                cur = c.execute("""INSERT INTO workbench_invoices(po_id,supplier_id,reference,created_at,operator)
+                                   VALUES(?,?,?,?,?)""", (po_id, po["supplier_id"], ref, now(), actor()))
+                c.executemany("INSERT INTO workbench_invoice_lines VALUES(?,?,?,?)",
+                              [(cur.lastrowid, i, qty, uc) for i, qty, uc in lines])
+            result = {"bill_id": bid, "match": match}
     except (ValueError, TypeError) as e:
         return jsonify(ok=False, msg=str(e)), 400
     except __import__("sqlite3").IntegrityError:
         return jsonify(ok=False, msg="单据编号已存在"), 409
-    log_event("workbench", f"采购单 PO-{po_id} 登记{kind} {ref}")
-    return jsonify(ok=True)
+    log_event("workbench", f"采购单 PO-{po_id} 登记{kind} {ref}（已并入单据链）")
+    return jsonify(ok=True, unified=True, **result)
 
 
 def plan_rows(conn, lead_days, cover_days):

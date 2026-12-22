@@ -229,7 +229,7 @@ const NAV_GROUPS = [
   ["商品与铺货", ["products", "s1688", "listing_publish", "promo"]],
   ["订单与履约", ["orders", "wms", "logistics", "aftersale"]],
   ["库存与采购", ["inventory", "purchases"]],
-  ["经营与财务", ["finance", "profit", "fx", "reports", "crm"]],
+  ["经营与财务", ["finance", "finclose", "profit", "fx", "reports", "crm"]],
   ["系统管理", ["channels", "notify", "ferry", "ingest", "rbac", "saas", "settings", "ops"]],
 ];
 const openNavGroups = new Set(["工作台"]);

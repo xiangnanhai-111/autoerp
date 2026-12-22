@@ -58,7 +58,7 @@ CREATE INDEX IF NOT EXISTS idx_profit_items_bill ON profit_items(bill_id);
 bp = Blueprint("m_profit", __name__, url_prefix="/api/profit")
 
 COST_LABELS = {
-    "revenue": "结算回款", "purchase": "1688 采购成本", "freight": "头程运费(抛比分摊)",
+    "revenue": "结算回款", "purchase": "1688 采购成本", "freight": "头程/到岸成本分摊",
     "commission": "平台佣金", "payment": "支付/提现手续费", "ad": "广告费分摊",
     "return_loss": "退货损失", "storage": "仓储费分摊",
 }
@@ -254,7 +254,10 @@ def _sku_freight_unit(sku):
           (sku,), one=True)
     if r and r["n"]:
         f = round(r["t"] / r["n"], 4)
-        return f, f"头程分摊均价 {f}/件（抛比计费，{int(r['n'])} 件发运记录）"
+        batches = [b["batch_no"] for b in q(
+            "SELECT DISTINCT batch_no FROM profit_freight WHERE sku=? AND qty>0", (sku,))]
+        return f, (f"头程/到岸分摊均价 {f}/件（{int(r['n'])} 件，"
+                   f"批次 {'、'.join(batches[:5])}）")
     return 0.0, "⚠ 无头程运费数据，按 0 计——跨境单利润被高估"
 
 

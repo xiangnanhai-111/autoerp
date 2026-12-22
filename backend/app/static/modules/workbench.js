@@ -74,7 +74,7 @@ async function wbMatching() {
   if (!r.ok) return selector + `<div class="empty">${esc(r.msg)}</div>`;
   const status = {MATCHED:"已匹配", DIFFERENCE:"存在差异", PENDING:"待匹配"}[r.status];
   return selector + `<div class="panel"><h3>PO-${id} <span class="pill">${status}</span></h3>
-    <div class="muted">登记收货凭据和供应商账单用于核对。库存入库由原采购流程处理。</div>
+    <div class="muted">收货/账单与「待办审批」共用同一单据链：收货真入库，账单自动三单匹配。</div>
     <table><tr><th>SKU</th><th>采购数量</th><th>单价</th><th>收货数量</th><th>开票数量</th><th>核对</th></tr>
     ${r.items.map(i => `<tr><td>${esc(i.sku)}</td><td>${i.qty}</td><td>${i.cost}</td><td>${i.received}</td>
       <td>${i.invoiced}</td><td>${i.difference ? "差异" : "正常"}</td></tr>`).join("")}</table>
@@ -83,7 +83,7 @@ async function wbMatching() {
     <input id="wb-ref" placeholder="单据编号"></div><table><tr><th>SKU</th><th>本次数量</th><th class="wb-price">账单单价</th></tr>
     ${r.items.map(i => `<tr><td>${esc(i.sku)}</td><td><input type="number" min="0" step="1" id="wb-qty-${i.item_id}" value="0"></td>
       <td class="wb-price" hidden><input type="number" min="0" step="0.01" id="wb-price-${i.item_id}" value="${i.cost}"></td></tr>`).join("")}</table>
-    <button onclick="wbRecord(${id},[${r.items.map(i => i.item_id).join(",")}])">保存登记</button></div>`;
+    <button onclick="wbRecord(${id},[${r.items.map(i => i.item_id).join(",")}])">保存登记</button> <button class="btn ghost" onclick="location.hash='#/workflow'">去待办审批看单据链</button></div>`;
 }
 window.wbKindChanged = () => document.querySelectorAll(".wb-price").forEach(el => { el.hidden = $("#wb-kind").value !== "invoices"; });
 window.wbRecord = async (id, items) => {
