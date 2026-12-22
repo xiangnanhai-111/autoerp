@@ -5,17 +5,43 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>跃航 ERP · 跨境铺货 · 自动运营</title>
 <link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/login.css">
 </head>
 <body>
 <div id="login" class="login-wrap" style="display:none">
-  <div class="login">
-    <div class="mark">跃</div>
-    <h2>跃航 ERP</h2>
-    <p>跨境铺货 · 自动运营</p>
-    <div class="err" id="login-err"></div>
-    <input id="lg-user" placeholder="用户名" value="admin">
-    <input id="lg-pass" type="password" placeholder="密码" value="admin123">
-    <button class="btn" onclick="doLogin()">登 录</button>
+  <div class="login-aurora"></div>
+  <canvas id="login-canvas"></canvas>
+  <div class="login-grid"></div>
+  <div class="login-glow" id="login-glow"></div>
+  <div class="login-inner">
+    <div class="login-brand" id="login-brand">
+      <div class="brand-row">
+        <div class="mark">跃</div>
+        <div><div class="brand-name">跃航 ERP</div><div class="brand-sub">跨境铺货 · 自动运营</div></div>
+      </div>
+      <h1>让人只处理例外<br><span class="hl">其余交给系统</span></h1>
+      <p class="slogan">1688 找货源，一键铺向全球市场</p>
+      <div class="login-feats">
+        <span class="feat"><i></i>智能选品铺货</span>
+        <span class="feat"><i></i>利润自动核算</span>
+        <span class="feat"><i></i>订单自动流转</span>
+        <span class="feat"><i></i>AI 员工值守</span>
+      </div>
+      <div class="login-platforms"><b>Ozon</b> · <b>Amazon</b> · <b>TikTok Shop</b> · <b>Shopee</b></div>
+    </div>
+    <div class="login-card" id="login-card">
+      <h2>欢迎回来</h2>
+      <p class="card-sub">登录跃航 ERP 工作台</p>
+      <div class="err" id="login-err"></div>
+      <div class="field"><input id="lg-user" placeholder="用户名" value="admin" autocomplete="username"></div>
+      <div class="field">
+        <input id="lg-pass" type="password" placeholder="密码" autocomplete="current-password">
+        <button class="eye" id="lg-eye" type="button" aria-label="显示或隐藏密码">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+      <button class="btn-login" onclick="doLogin()">登 录</button>
+    </div>
   </div>
 </div>
 
@@ -28,5 +54,6 @@
   <div class="main" id="main"></div>
 </div>
 <script src="/static/app.js"></script>
+<script src="/static/login.js"></script>
 </body>
 </html>
